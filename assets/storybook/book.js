@@ -34,6 +34,7 @@ const D = (g) => { const d = P2.draw2; return { ell: (...a) => d.ell(g, ...a), r
 performance.mark('sb:harness');
 
 const BOOK = { x0: -23, x1: 23, z0: -27, z1: 3 }, COVER = 1.4, PIC = { x0: 2.2, x1: 21, z0: -25.2, z1: 0.8 };
+const PATCH = { x0: 13.2, x1: 17.4, z0: -12.7, z1: -9.3 };   // the carrot patch on the meadow (fun.js: pull one, the bunny eats it)
 // the printed sheets on the pages: x0, x1, z0 (far), z1 (near) in world units
 const SHEETS = { left: { x0: -22.4, x1: -0.9, z0: -26.6, z1: 2.6 }, caption: { x0: 2.2, x1: 21, z0: 1.0, z1: 2.8 } };
 // the sticky notes on the desk (cards that flip up in fun.js), each about a chapter (DATA.noteLinks, from the layout)
@@ -79,6 +80,17 @@ H.printGround(({ g, W, ppu, X, Z, rnd: r }) => {
   g.strokeStyle = rgba('#fff8e4', 0.7); g.lineWidth = 0.18 * ppu; g.setLineDash([0.6 * ppu, 0.5 * ppu]); g.stroke(); g.setLineDash([]);
   g.fillStyle = C.water; g.beginPath(); g.ellipse(X(17), Z(-4), 2.8 * ppu, 1.7 * ppu, 0.1, 0, 7); g.fill(); g.strokeStyle = '#eee6c8'; g.lineWidth = 0.25 * ppu; g.stroke();
   for (let k = 0; k < 400; k++) { const x = pic.x0 + r() * (pic.x1 - pic.x0), z = pic.z0 + r() * (pic.z1 - pic.z0); if (path.dist(x, z) < 1.3) continue; g.strokeStyle = rgba(r() < 0.5 ? '#7f9e4a' : '#98b45a', 0.7); g.lineWidth = 0.06 * ppu; g.beginPath(); g.moveTo(X(x), Z(z)); g.lineTo(X(x) + (r() - 0.5) * 0.2 * ppu, Z(z) - 0.3 * ppu); g.stroke(); }
+  // the carrot patch: a bed of tilled soil with three furrows, a soft shadow, a pale torn rim
+  { const P = PATCH, w = (P.x1 - P.x0) * ppu, d = (P.z1 - P.z0) * ppu;
+    g.fillStyle = rgba('#4a2a12', 0.25); g.beginPath(); g.roundRect(X(P.x0) + 0.15 * ppu, Z(P.z0) + 0.22 * ppu, w, d, 0.7 * ppu); g.fill();
+    g.fillStyle = '#9a6a44'; g.beginPath(); g.roundRect(X(P.x0), Z(P.z0), w, d, 0.7 * ppu); g.fill();
+    g.strokeStyle = 'rgba(250,240,220,0.55)'; g.lineWidth = 0.12 * ppu; g.stroke();
+    for (const z of [-12.0, -11.0, -10.0]) {
+      g.fillStyle = '#76492c'; g.beginPath(); g.roundRect(X(P.x0 + 0.3), Z(z) - 0.2 * ppu, w - 0.6 * ppu, 0.4 * ppu, 0.2 * ppu); g.fill();
+      g.fillStyle = 'rgba(214,170,120,0.55)'; g.fillRect(X(P.x0 + 0.45), Z(z) - 0.3 * ppu, w - 0.9 * ppu, 0.06 * ppu);
+    }
+    for (let k = 0; k < 90; k++) { g.fillStyle = r() < 0.5 ? 'rgba(60,35,18,0.5)' : 'rgba(225,185,135,0.55)'; g.beginPath(); g.arc(X(P.x0 + 0.2 + r() * (P.x1 - P.x0 - 0.4)), Z(P.z0 + 0.2 + r() * (P.z1 - P.z0 - 0.4)), (0.035 + r() * 0.05) * ppu, 0, 7); g.fill(); }
+  }
   g.save(); g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.rect(X(pic.x0 - 0.5), Z(pic.z0 - 0.5), (pic.x1 - pic.x0 + 1) * ppu, (pic.z1 - pic.z0 + 1) * ppu); g.roundRect(X(pic.x0), Z(pic.z0), (pic.x1 - pic.x0) * ppu, (pic.z1 - pic.z0) * ppu, 1.6 * ppu); g.fill('evenodd'); g.restore();
   g.fillStyle = '#f4ead2'; g.globalCompositeOperation = 'destination-over'; g.fillRect(X(pic.x0 - 0.5), Z(pic.z0 - 0.5), (pic.x1 - pic.x0 + 1) * ppu, (pic.z1 - pic.z0 + 1) * ppu); g.globalCompositeOperation = 'source-over';
   g.strokeStyle = rgba(C.ink, 0.7); g.lineWidth = 0.1 * ppu; g.beginPath(); g.roundRect(X(pic.x0 - 0.3), Z(pic.z0 - 0.3), (pic.x1 - pic.x0 + 0.6) * ppu, (pic.z1 - pic.z0 + 0.6) * ppu, 1.8 * ppu); g.stroke();
@@ -125,6 +137,21 @@ bush(14.2, -18.6, { s: 0.7 }); bush(4.8, -11.5, { s: 0.7 }); bush(20.2, -2.5, { 
 flowers(6.2, -3.2, { s: 0.8 }); flowers(14.8, -7.6, { s: 0.8, col: C.tomato }); flowers(11.4, -21.2, { s: 0.7, col: C.cream });
 tallGrass(15.2, -1.6, { cols: 2, rows: 1, s: 0.8 }); tallGrass(5, -1.2, { cols: 2, rows: 1, s: 0.75 });
 fence(4.6, -12.2, { w: 3.4, yaw: 0.12 });
+// carrot tops in three rows: feathery greens on an orange shoulder that peeks out of the soil
+const carrotTop = (k) => P2.drawnPiece((g, ink) => {
+  // a storybook carrot: a fat orange shoulder well out of the soil (narrowing into it), rings, a few short greens on top
+  const D2 = P2.draw2, lean = [-0.06, 0.04, 0.1, -0.02][k % 4];
+  g.fillStyle = ink('#4f8a43'); D2.ell(g, -0.2 + lean, 1.08, 0.1, 0.36, 0.5); D2.ell(g, 0.22 + lean, 1.06, 0.1, 0.34, -0.55);
+  g.fillStyle = ink('#7fb85a'); D2.ell(g, 0.02 + lean, 1.18, 0.12, 0.44, -0.05);
+  g.fillStyle = ink('#f07a22'); D2.poly(g, [[-0.15, 0], [0.15, 0], [0.34, 0.74], [-0.34, 0.74]]); D2.ell(g, 0, 0.74, 0.34, 0.12);
+  g.fillStyle = ink('#ffa24a'); D2.poly(g, [[-0.27, 0.66], [-0.12, 0.66], [-0.05, 0.12], [-0.11, 0.1]]);    // the lit side
+  g.fillStyle = ink('#b84e10', 'print'); for (const [y, w] of [[0.22, 0.13], [0.4, 0.18], [0.57, 0.22]]) D2.rect(g, -w + 0.06, y, w, 0.03);
+  g.fillStyle = ink('#5a9a48', 'print'); D2.ell(g, 0, 0.8, 0.12, 0.05);
+}, { w: 1.1, h: 1.7, name: 'carrot top' });
+const CARROTS = [];
+[-12.0, -11.0, -10.0].forEach((z, row) => { for (let c = 0; c < 4; c++) { if (row === 1 && c === 3) continue; const x = 13.75 + c * 1.1 + (row % 2) * 0.3, [pts, paint] = carrotTop(row * 4 + c);
+  CARROTS.push({ handle: H.popup(pts, paint, { x, z, sway: 0.35, scale: 1.0 + ((row + c) % 3) * 0.08 }), x, z }); } });
+H.walk.block((x, z) => x > PATCH.x0 - 0.15 && x < PATCH.x1 + 0.15 && z > PATCH.z0 - 0.15 && z < PATCH.z1 + 0.15);   // he walks round the bed
 const heroHandle = diver(10.2, -6.2, { scale: 1.3 });
 
 // ---- the giant desk things: mug, rubber duck, W A S D keycaps, a cactus, a pencil cup -----------------------------
@@ -300,7 +327,7 @@ performance.mark('sb:contents');
 // the easter eggs (fun.js): walking, waving, butterflies, doors, the fish, the duck, the keycaps, the notes
 const fun = setupFun(H, { heroHandle, walkRect: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.6 }, pond: { x: 17, z: -4, rx: 2.8, rz: 1.7 },
   houses: PLACES, duck: DUCK, keycaps: KEYCAPS, notes: NOTES, flowers: [[6.2, -3.2], [14.8, -7.6]],
-  sun: SUN, trees: TREES, mug: MUG, cactus: { handle: CACTUS, top: [-17, 8.4, -31], scale: 0.85 }, life });
+  sun: SUN, trees: TREES, mug: MUG, cactus: { handle: CACTUS, top: [-17, 8.4, -31], scale: 0.85 }, life, carrots: { list: CARROTS, patch: PATCH } });
 
 // leaves: the HTML contents own the leaf (window.sbContents, inline in the home layout); the print follows it
 addEventListener('sb:leaf', (e) => { state.leaf = e.detail; redraw(); });
@@ -365,5 +392,5 @@ H.start();
 addEventListener('resize', fit); fit();
 performance.mark('sb:started');
 body.classList.add('book-live');   // the HTML contents step out of sight, the loading note goes (storybook.css)
-window.__storybook = { cache: printCache && printCache.stats() };
+window.__storybook = { cache: printCache && printCache.stats(), fun };
 printCache?.finish();   // idle time: keep this visit's fresh prints for the next one

@@ -6,6 +6,9 @@
 // Second batch: click the sun and it spins on its stalk into dusk, then flips to its moon side for night (the windows
 // light up, the butterflies go to sleep, fireflies come out), and back to day; shake a tree and a few leaves fall;
 // the coffee mug steams; the cactus flowers.
+// And a white bunny, free on the meadow: it hops where it likes, kicks up a happy twist now and then (and when you
+// click it: paper hearts), bounds along beside the hero for a while when he comes near, and sleeps by a bush at night.
+// Pull a carrot from the patch and the bunny comes running to eat it (it nibbles at the carrot tops on its own, too).
 // Paper rules throughout: things turn on creases, flip and rise from below the page; nothing scales or fades in.
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { makeCard, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
@@ -21,7 +24,7 @@ const QUACK = ['squeak!', 'squeak?', 'SQUEAK', 'squeak…', 'Have you tried expl
 
 export function setupFun(H, o) {
   const THREE = H.THREE, scene = H.scene, cam = H.camera, PC = () => window.__papercraft;
-  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers, sun, trees = [], mug, cactus, life } = o;
+  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers, sun, trees = [], mug, cactus, life, carrots } = o;
   const hero = heroHandle.group, heroNode = heroHandle.pivot.children[0];
   const TOP = (heroNode.userData.top || 2.75) * heroNode.scale.x;
   const targets = [];
@@ -357,6 +360,207 @@ export function setupFun(H, o) {
   })();
   const flower = () => { if (bloom) bloom.until = time + 6; };
 
+  // ---- the carrot patch: a click pulls a carrot (the top comes away, the whole carrot flies out and lands by the bed);
+  // the bunny comes to eat it; the top grows back a while later ----------------------------------------------------
+  const carrotList = carrots?.list || [], patch = carrots?.patch;
+  carrotList.forEach((c, i) => tag(c.handle.group, { kind: 'carrot', i }));
+  const pulled = (() => {
+    const [pts, paint] = P2.drawnPiece((g, ink) => {
+      const D2 = P2.draw2;
+      g.fillStyle = ink('#4f8a43'); D2.ell(g, -0.14, 1.72, 0.09, 0.42, 0.38); D2.ell(g, 0.15, 1.7, 0.09, 0.4, -0.42);
+      g.fillStyle = ink('#7fb35a'); D2.ell(g, 0, 1.85, 0.1, 0.52, 0);
+      g.fillStyle = ink('#ef7a2a'); D2.poly(g, [[-0.27, 1.28], [0.27, 1.28], [0.04, 0.02], [-0.04, 0.02]]); D2.ell(g, 0, 1.28, 0.27, 0.1);
+      g.fillStyle = ink('#c85a1a', 'print'); for (const y of [0.45, 0.75, 1.05]) D2.rect(g, -0.13 + y * 0.05, y, 0.16, 0.025);
+    }, { w: 1.2, h: 2.4, name: 'pulled carrot' });
+    const card = makeCard(pts, { paint, paper: H.paper, thickness: 0.05, edgeWidth: 0.05, pxPerUnit: 80, back: 'mirror', folds: [], seed: 93 });
+    card.castShadow = true; card.visible = false; scene.add(card);
+    return card;
+  })();
+  let snack = null;   // { i, x, z, lx, lz, t, phase: 'pull' | 'lying' | 'eaten', eat }
+  function pull(i) {
+    const c = carrotList[i];
+    if (snack || !c || !c.handle.group.visible) return;
+    c.handle.group.visible = false;                                   // the top comes away with the carrot
+    const lx = c.x + (Math.random() - 0.5) * 1.4, lz = patch.z1 + 0.9 + Math.random() * 0.5;
+    snack = { i, x: c.x, z: c.z, lx, lz, t: 0, phase: 'pull', eat: 0, rz: (Math.random() - 0.5) * 1.2 };
+    pulled.visible = true; pulled.scale.setScalar(1);
+  }
+  function updateCarrots(dt) {
+    if (!snack) return;
+    const s = snack; s.t += dt;
+    if (s.phase === 'pull') {
+      if (s.t < 0.45) { const u = ease(s.t / 0.45); pulled.position.set(s.x, -2.1 + 3.4 * u, s.z); pulled.rotation.set(0, yawTo(pulled.position), Math.sin(s.t * 30) * 0.12 * (1 - u)); }   // out of the soil
+      else {                                                                                                         // over and down beside the bed
+        const u = Math.min(1, (s.t - 0.45) / 0.6), e = ease(u);
+        pulled.position.set(s.x + (s.lx - s.x) * e, 1.3 * (1 - e) + Math.sin(Math.PI * u) * 1.1 + 0.03 * e, s.z + (s.lz - s.z) * e);
+        pulled.rotation.set(-Math.PI / 2 * e, 0, s.rz * e + u * Math.PI * 0.6 * (1 - e));
+        if (u >= 1) { s.phase = 'lying'; pulled.position.y = 0.03; }
+      }
+    } else if (s.phase === 'eaten') {
+      pulled.scale.setScalar(Math.max(0.001, 1 - s.eat));
+      if (s.eat >= 1) {
+        pulled.visible = false; const c = carrotList[s.i]; snack = null;
+        after(9, () => { c.handle.reset(0); c.handle.group.visible = true; c.handle.set(1, 0); });   // it grows back: the top rises again
+      }
+    }
+  }
+
+  // ---- the bunny: a white paper card that hops on its own, flips to face the way it goes, binkies when happy -------
+  const bunny = (() => {
+    // a sitting rabbit seen from the side: round haunch, chest, the head right on it (no neck), two tall upright ears,
+    // a long flat hind foot, a cotton tail, whiskers; a little sunny flower behind the ear
+    const [pts, paint] = P2.drawnPiece((g, ink) => {
+      const D2 = P2.draw2;
+      g.fillStyle = ink('#e4dfe8'); D2.ell(g, 0.34, 1.88, 0.13, 0.5, 0.2);                                          // the far ear, a shade darker
+      g.fillStyle = ink('#fbf7ee');
+      D2.ell(g, -0.28, 0.56, 0.6, 0.56); D2.ell(g, 0.2, 0.62, 0.44, 0.5); D2.ell(g, 0.52, 1.2, 0.4, 0.37);       // haunch, chest, head
+      D2.ell(g, 0.56, 1.95, 0.14, 0.56, 0.06); D2.ell(g, -0.88, 0.52, 0.21, 0.21);                                 // near ear, cotton tail
+      D2.ell(g, -0.05, 0.08, 0.52, 0.1); D2.ell(g, 0.52, 0.1, 0.14, 0.1);                                           // long hind foot, front paw
+      g.fillStyle = ink('#ece5ef'); D2.ell(g, -0.3, 0.5, 0.38, 0.34);                                               // the haunch's lilac paper layer
+      g.fillStyle = ink('#f4b6c4'); D2.ell(g, 0.57, 1.98, 0.065, 0.38, 0.06);                                       // the inner ear
+      g.fillStyle = ink('#2a1a10', 'print'); D2.ell(g, 0.67, 1.27, 0.065, 0.075);
+      g.fillStyle = ink('#fff8ee', 'print'); D2.ell(g, 0.685, 1.3, 0.022, 0.024);
+      g.fillStyle = ink('#f08aa0', 'print'); D2.ell(g, 0.9, 1.15, 0.05, 0.04); D2.ell(g, 0.66, 1.1, 0.075, 0.045);   // nose, cheek
+      g.strokeStyle = ink('#9a8a82', 'print'); g.lineWidth = 0.018;
+      for (const [x1, y1] of [[1.1, 1.2], [1.12, 1.12], [1.08, 1.04]]) { g.beginPath(); g.moveTo(0.86, 1.13); g.lineTo(x1, y1); g.stroke(); }
+      g.fillStyle = ink('#f0bf45'); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; D2.ell(g, 0.36 + Math.cos(a) * 0.11, 1.5 + Math.sin(a) * 0.11, 0.075, 0.075); }
+      g.fillStyle = ink('#d9573f'); D2.ell(g, 0.36, 1.5, 0.055, 0.055);
+    }, { w: 2.4, h: 2.7, name: 'bunny' });
+    const card = makeCard(pts, { paint, paper: H.paper, thickness: 0.05, edgeWidth: 0.07, pxPerUnit: 80, back: 'mirror', folds: [], seed: 91 });
+    card.castShadow = true;
+    const g = new THREE.Group(), yawG = new THREE.Group(), tilt = new THREE.Group();
+    g.add(yawG); yawG.add(tilt); tilt.add(card); tilt.scale.setScalar(1.15); scene.add(g);
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.4, 1.6), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.6; g.add(hit);   // a generous, invisible click target
+    const b = { g, yawG, tilt, x: 13.6, z: -19.7, face: 1, rise: { x: -1.5, v: 0 }, yaw: { x: 0, v: 0 }, mode: 'hide', t: 0, hop: null, target: null, pause: 0, cool: 3, followUntil: 0, binkyT: -9, spin: 0, zT: 0 };
+    g.position.set(b.x, 0, b.z);
+    tag(g, { kind: 'bunny' });
+    return b;
+  })();
+  const hearts = Array.from({ length: 6 }, () => {
+    const sh = new THREE.Shape(); sh.moveTo(0, -0.3); sh.bezierCurveTo(-0.45, 0.05, -0.3, 0.42, 0, 0.18); sh.bezierCurveTo(0.3, 0.42, 0.45, 0.05, 0, -0.3);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 10), paperMaterial({ color: '#f08aa0', side: THREE.DoubleSide })); m.visible = false; m.userData = { t: 0 }; scene.add(m); return m;
+  });
+  const bunnyFree = (x, z, m = 0.9) => inWalk(x, z) && H.walk.surface(x, z) && !inPond(x, z, 1.25) && Math.hypot(x - hero.position.x, z - hero.position.z) > m
+    && H.walk.surface(x + 0.5, z) && H.walk.surface(x - 0.5, z) && H.walk.surface(x, z + 0.4) && H.walk.surface(x, z - 0.4);
+  function bunnyTarget() {
+    if (patch && Math.random() < 0.3) for (let k = 0; k < 12; k++) {   // a nibble at the carrot tops, at the bed's front edge
+      const x = patch.x0 + 0.4 + Math.random() * (patch.x1 - patch.x0 - 0.8), z = patch.z1 + 0.6;
+      if (bunnyFree(x, z) && Math.hypot(x - bunny.x, z - bunny.z) > 1.5) return { x, z, nibble: true };
+    }
+    for (let k = 0; k < 40; k++) {
+      const x = walkRect.x0 + 0.8 + Math.random() * (walkRect.x1 - walkRect.x0 - 1.6), z = walkRect.z0 + 0.8 + Math.random() * (walkRect.z1 - walkRect.z0 - 1.6);
+      if (bunnyFree(x, z) && Math.hypot(x - bunny.x, z - bunny.z) > 2.5) return { x, z };
+    }
+    return { x: bunny.x, z: bunny.z };
+  }
+  const SLEEP_AT = [4.9, -9.6];   // by the bush near the fence
+  // the carrot bed is the one big thing in its way: a hop straight through it goes round it instead, down a side lane
+  const crossesPatch = (ax, az, bx, bz, m = 0.8) => {
+    if (!patch) return false;
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.3);
+    for (let i = 1; i < n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (x > patch.x0 - m && x < patch.x1 + m && z > patch.z0 - m && z < patch.z1 + m) return true; }
+    return false;
+  };
+  function routeTo(t) {
+    if (!crossesPatch(bunny.x, bunny.z, t.x, t.z)) return [];
+    const m = 1.1, cx = (patch.x0 + patch.x1) / 2, lane = (bunny.x + t.x) / 2 < cx ? patch.x0 - m : patch.x1 + m;
+    const clampZ = (z) => Math.min(patch.z1 + m, Math.max(patch.z0 - m, z));
+    return [{ x: lane, z: clampZ(bunny.z) }, { x: lane, z: clampZ(t.z) }];
+  }
+  function binky(withHearts) {
+    if (bunny.hop || time - bunny.binkyT < 0.9) return;
+    bunny.binkyT = time;
+    if (withHearts) { let n = 0; for (const m of hearts) { if (m.visible || n >= 3) continue; m.visible = true; m.userData = { t: -n * 0.12, dx: (n - 1) * 0.5, ph: Math.random() * 6 }; m.scale.setScalar(0.001); n++; } }
+  }
+  function pokeBunny() {
+    if (bunny.mode === 'sleep') { bubble(['z z z…', 'five more minutes…', 'mmh… sunshine later'][Math.floor(Math.random() * 3)], bunnyAnchor, { ms: 1800 }); bunny.binkyT = time - 0.45; return; }
+    if (bunny.mode === 'hide') return;
+    binky(true);
+  }
+  const bunnyAnchor = () => new THREE.Vector3(bunny.x + 0.3, 3.6, bunny.z);
+  function updateBunny(dt) {
+    const b = bunny, night = nightK() > 0.6;
+    b.cool -= dt; b.t += dt;
+    if (b.mode === 'hide') { if (time > 3.2) { b.mode = 'roam'; b.target = bunnyTarget(); b.pause = 0; } }
+    else if (night && !['sleep', 'bed', 'eat'].includes(b.mode)) { b.mode = 'bed'; b.target = { x: SLEEP_AT[0], z: SLEEP_AT[1] }; }
+    else if (!night && (b.mode === 'sleep' || b.mode === 'bed')) { b.mode = 'roam'; b.target = bunnyTarget(); binky(true); }
+    if (snack && snack.phase === 'lying' && !night && ['roam', 'follow'].includes(b.mode)) {   // a carrot! it comes running
+      const side = b.x >= snack.lx ? 1 : -1; b.mode = 'snack'; b.target = { x: snack.lx + side * 1.25, z: snack.lz + 0.15 }; b.pause = 0;
+    }
+    if (b.mode === 'eat') {
+      snack.eat = Math.min(1, (time - b.eatT) / 2.0);
+      if (snack.eat >= 1) { b.mode = 'roam'; b.target = bunnyTarget(); b.pause = 0.4; binky(true); }
+    }
+    const heroD = Math.hypot(hero.position.x - b.x, hero.position.z - b.z);
+    if (b.mode === 'roam' && hero.visible && heroD < 2.6 && b.cool <= 0) { b.mode = 'follow'; b.followUntil = time + 5; b.cool = 12; binky(true); }
+    if (b.mode === 'snack') { b.snackT = (b.snackT || 0) + dt; if (b.snackT > 8) { b.snackT = 0; b.mode = 'roam'; b.target = bunnyTarget(); } } else b.snackT = 0;
+    if (b.mode === 'follow') {
+      if (time > b.followUntil) { b.mode = 'roam'; b.target = bunnyTarget(); }
+      else { const sd = (b.x < hero.position.x ? -1 : 1); b.target = { x: hero.position.x + sd * 2.0, z: hero.position.z + 0.6 }; }
+    }
+    // hops toward the target, a short pause between them; a long sit (and sometimes a binky) at the end
+    const busyJump = time - b.binkyT < 0.75;
+    if (!b.hop && !busyJump && b.mode !== 'sleep' && b.mode !== 'hide' && b.mode !== 'eat') {
+      b.pause -= dt;
+      if (b.pause <= 0 && b.target) {
+        if (b.routeFor !== b.target) { b.route = routeTo(b.target); b.routeFor = b.target; }
+        while (b.route.length && Math.hypot(b.route[0].x - b.x, b.route[0].z - b.z) < 0.45) b.route.shift();
+        const goal = b.route.length ? b.route[0] : b.target;
+        const dx = goal.x - b.x, dz = goal.z - b.z, d = Math.hypot(dx, dz);
+        if (d < 0.35 && !b.route.length) {
+          if (b.mode === 'bed') { b.mode = 'sleep'; b.zT = time + 1; }
+          else if (b.mode === 'snack' && snack) {                     // at the carrot: face it and eat
+            const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), sx = (snack.lx - b.x) * right.x + (snack.lz - b.z) * right.z;
+            b.face = sx >= 0 ? 1 : -1; b.mode = 'eat'; b.eatT = time; snack.phase = 'eaten';
+          }
+          else if (b.mode === 'snack') { b.mode = 'roam'; b.target = bunnyTarget(); }
+          else if (b.mode === 'roam') {
+            const nib = b.target.nibble; b.target = bunnyTarget(); b.pause = 0.8 + Math.random() * 2.6;
+            if (nib) { b.nibbleUntil = time + 1.6; b.pause = Math.max(b.pause, 1.8); } else if (Math.random() < 0.3) binky(false);
+          }
+          else b.pause = 0.25;
+        } else {
+          const fast = b.mode === 'follow' || b.mode === 'snack', st = Math.min(fast ? 1.5 : 1.15, d);
+          let x1 = b.x + dx / d * st, z1 = b.z + dz / d * st, ok = false;
+          for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {   // straight there, else hop round whatever is in the way
+            const a = Math.atan2(dz, dx) + turn, tx = b.x + Math.cos(a) * st, tz = b.z + Math.sin(a) * st;
+            if (bunnyFree(tx, tz, b.mode === 'follow' ? 1.1 : 0.9)) { x1 = tx; z1 = tz; ok = true; break; }
+          }
+          if (ok) {
+            b.hop = { x0: b.x, z0: b.z, x1, z1, t: 0, d: fast ? 0.26 : 0.32, h: 0.45 + Math.random() * 0.2 };
+            const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), sx = (x1 - b.x) * right.x + (z1 - b.z) * right.z;
+            if (Math.abs(sx) > 0.05) b.face = sx > 0 ? 1 : -1;
+          } else if (fast) b.pause = 0.3;
+          else { b.target = bunnyTarget(); b.pause = 0.2; }
+        }
+      }
+    }
+    let y = 0, tilt = 0;
+    if (b.hop) {
+      const h = b.hop; h.t += dt; const u = Math.min(1, h.t / h.d);
+      b.x = h.x0 + (h.x1 - h.x0) * u; b.z = h.z0 + (h.z1 - h.z0) * u; y = Math.sin(Math.PI * u) * h.h; tilt = 0.45 * (0.5 - u);
+      if (u >= 1) { b.hop = null; b.pause = b.mode === 'follow' || b.mode === 'snack' ? 0.04 : 0.06 + Math.random() * 0.12; }
+    }
+    const bj = (time - b.binkyT) / 0.75;
+    let spin = 0;
+    if (bj >= 0 && bj < 1) { y = Math.max(y, Math.sin(Math.PI * bj) * 1.5); spin = ease(bj) * Math.PI * 2; tilt = 0.35 * Math.sin(bj * Math.PI * 2); }
+    if (b.mode === 'eat' || time < (b.nibbleUntil || 0)) tilt = -0.26 + 0.1 * Math.sin(time * 17);   // nibbling: the nose down, bobbing
+    if (b.mode === 'sleep') { tilt = -0.12; if (time > b.zT) { bubble('z z z', bunnyAnchor, { ms: 1500 }); b.zT = time + 4.5; } }
+    // face the camera, mirrored to the way it hops (a quick turn on the spot, never left edge-on)
+    const base = yawTo(new THREE.Vector3(b.x, 0, b.z)), want = base + (b.face > 0 ? 0 : Math.PI);
+    let cur = b.yaw.x; if (Math.abs(want - cur) > Math.PI) cur += Math.sign(want - cur) * Math.PI * 2; b.yaw.x = cur;
+    b.g.position.set(b.x, y, b.z); b.yawG.rotation.y = spring(b.yaw, want, dt, 260, 28) + spin; b.tilt.rotation.z = tilt;
+    b.g.rotation.x = spring(b.rise, time > 1.1 ? 0 : -1.5, dt, 160, 14);   // it stands up off the page with the rest of the book, behind a bush
+    for (const m of hearts) {
+      if (!m.visible) continue;
+      const u = m.userData; u.t += dt; if (u.t < 0) continue;
+      const k = u.t / 1.3;
+      m.position.set(b.x + u.dx + Math.sin(u.t * 4 + u.ph) * 0.2, 3.0 + u.t * 1.6, b.z); m.rotation.set(0, yawTo(m.position), Math.sin(u.t * 3 + u.ph) * 0.3);
+      m.scale.setScalar(Math.min(1, u.t / 0.12) * (k > 0.75 ? Math.max(0, 1 - (k - 0.75) / 0.25) : 1));
+      if (k >= 1) m.visible = false;
+    }
+  }
+
   // ---- the clock --------------------------------------------------------------------------------------------------
   H.onStep((_, dt) => {
     time += dt;
@@ -383,7 +587,7 @@ export function setupFun(H, o) {
     if (duckT !== null) { const e = time - duckT; duckNode.rotation.z = e < 1.6 ? 0.2 * Math.sin(e * 15) * Math.exp(-e * 2.8) : 0; if (e >= 1.6) duckT = null; }
     for (const c of caps) c.h.pivot.position.y = spring(c.s, down.has(c.l) ? -1.0 : 0, dt, 400, 26);
     { const u = Math.min(1, (time - spin.t0) / spin.d); sunNode.rotation.y = spin.from + (spin.to - spin.from) * (1 - (1 - u) ** 3); }
-    updateTrees(dt); updateSteam(dt);
+    updateTrees(dt); updateSteam(dt); updateBunny(dt); updateCarrots(dt);
     if (bloom) bloom.ps.forEach((p, i) => { p.m.rotation.x = spring(p.s, time < bloom.until ? 1.15 : 0.12, dt, 120 - i * 6, 11); });
     pads.forEach((p, i) => { p.pivot.rotation.x = -spring(p.s, openNote === i ? 1.85 : 0, dt, 120, 13); });
   });
@@ -403,6 +607,11 @@ export function setupFun(H, o) {
     }
     if (ray.ray.intersectPlane(ground, gp)) {
       if (inPond(gp.x, gp.z)) return { kind: 'pond' };
+      if (patch && gp.x > patch.x0 && gp.x < patch.x1 && gp.z > patch.z0 && gp.z < patch.z1) {   // anywhere on the bed: the nearest carrot still in it
+        let best = -1, bd = 1e9;
+        carrotList.forEach((c, i) => { const d = Math.hypot(c.x - gp.x, c.z - gp.z); if (c.handle.group.visible && d < bd) { bd = d; best = i; } });
+        return best >= 0 ? { kind: 'carrot', i: best } : null;
+      }
       if (inWalk(gp.x, gp.z)) return { kind: 'walk', x: gp.x, z: gp.z };
     }
     return null;
@@ -419,7 +628,12 @@ export function setupFun(H, o) {
     else if (f.kind === 'tree') shake(f.i);
     else if (f.kind === 'mug') steam();
     else if (f.kind === 'cactus') flower();
+    else if (f.kind === 'bunny') pokeBunny();
+    else if (f.kind === 'carrot') pull(f.i);
     else if (f.kind === 'bubble' && f.link) location.href = f.link;
   }
-  return { hit, act, closeNotes };
+  // a peek for tests and the console: window.__storybook.fun.debug()
+  const debug = () => ({ snack: snack && { phase: snack.phase, lx: +snack.lx.toFixed(1), lz: +snack.lz.toFixed(1), eat: +snack.eat.toFixed(2) },
+    bunny: { mode: bunny.mode, x: +bunny.x.toFixed(1), z: +bunny.z.toFixed(1), target: bunny.target && { x: +bunny.target.x.toFixed(1), z: +bunny.target.z.toFixed(1) }, route: (bunny.route || []).map((w) => [+w.x.toFixed(1), +w.z.toFixed(1)]), pause: +(bunny.pause || 0).toFixed(2) } });
+  return { hit, act, closeNotes, debug };
 }

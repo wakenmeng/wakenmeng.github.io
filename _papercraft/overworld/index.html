@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waken Dev - Overworld</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b7c67a; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "../" } }</script>
+</head>
+<body class="ui-overworld">
+<div class="ui">
+  <header class="plaque panel">
+    <div class="brand">Waken Dev</div>
+    <div class="tag">Backend · Distributed systems · AI infra</div>
+  </header>
+  <nav class="tabs">
+    <a class="btn primary">Map</a><a class="btn">Posts</a><a class="btn">Series</a><a class="btn">About</a>
+  </nav>
+  <section class="dialog panel">
+    <div class="who">WAKEN</div>
+    <p>Welcome to Waken Town! Every route out of the plaza leads to a post series. Walk with <kbd>WASD</kbd>, or pick a place below.</p>
+    <ul class="menu">
+      <li><span class="dot" style="background:#3f7cc4"></span>Bucket Tower <em>rate limiters · 4 posts</em></li>
+      <li><span class="dot" style="background:#2f9c94"></span>Fern Bank <em>new! neobank backend</em></li>
+      <li><span class="dot" style="background:#9a5a9e"></span>Compaction Library <em>LLM context</em></li>
+      <li><span class="dot" style="background:#d9573f"></span>Relay Mast <em>MQTT devices</em></li>
+    </ul>
+    <div class="more">▼</div>
+  </section>
+</div>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>

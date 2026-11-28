@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waken Dev - Desk Storybook</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b98654; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "../" } }</script>
+</head>
+<body class="ui-desk">
+<div class="ui">
+  <nav class="ribbons">
+    <a class="rib" style="--c:#c84a35">Contents</a><a class="rib" style="--c:#3f7cc4">Series</a><a class="rib" style="--c:#2f9c94">Archive</a><a class="rib" style="--c:#f0bf45">About</a>
+  </nav>
+  <div class="turn panel"><span>Chapter 1 of 46</span><a class="btn primary">Turn the page ▸</a></div>
+</div>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>

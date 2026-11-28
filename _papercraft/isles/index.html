@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waken Dev - Connected Isles</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ui.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #5fbfc6; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "../" } }</script>
+</head>
+<body class="ui-isles">
+<div class="ui">
+  <header class="pennant"><div class="brand">Waken Dev</div><div class="tag">notes from the backend sea</div></header>
+  <aside class="chart panel">
+    <div class="hd">SEA CHART</div>
+    <ol>
+      <li><b style="--c:#2f9c94">Fern Isle</b><span>neobank backend</span><i>new</i></li>
+      <li><b style="--c:#3f7cc4">Bucket Isle</b><span>rate limiters</span><i>4</i></li>
+      <li><b style="--c:#9a5a9e">Library Isle</b><span>LLM context</span><i>1</i></li>
+      <li><b style="--c:#d9573f">Relay Isle</b><span>MQTT &amp; devices</span><i>2</i></li>
+      <li><b style="--c:#f0bf45">Tool Islets</b><span>Emacs, tmux, Rust</span><i>21</i></li>
+    </ol>
+    <div class="latest"><div class="hd2">Latest voyage</div><a>Fern, a neobank backend, load tested</a><small>Nov 17 · 14 min read</small></div>
+    <a class="btn primary">Set sail ▸</a>
+  </aside>
+</div>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waken Dev concepts</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Literata:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { margin: 0; min-height: 100vh; background: #2a1a12; color: #3b2a1e; font: 16px/1.45 var(--body); display: grid; place-items: center; }
+  main { width: min(1100px, calc(100% - 32px)); padding: 32px 0; }
+  h1 { font: 700 30px/1 var(--display); color: #f2e6cc; margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: var(--paper), var(--page); border-radius: 4px 6px 5px 7px; padding: 12px;
+    box-shadow: var(--cut), 1px 2px 0 var(--edge), var(--contact), var(--cast); transition: transform .08s; }
+  a.card:hover { transform: translateY(-2px); }
+  a.card img { width: 100%; display: block; border-radius: 2px; box-shadow: 0 0 0 1px rgb(74 44 30 / .5); }
+  a.card b { display: block; font: 600 19px/1.2 var(--display); margin: 10px 2px 2px; }
+  a.card span { font-size: 14px; opacity: .8; margin: 0 2px; display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Waken Dev: pop-up concepts</h1>
+  <div class="grid">
+    <a class="card" href="overworld/index.html"><img src="frames/1-overworld.png" alt="Overworld concept"><b>1 · Overworld</b><span>A town map: every route leads to a post series.</span></a>
+    <a class="card" href="deskbook/index.html"><img src="frames/2-desk-storybook.png" alt="Desk Storybook concept"><b>2 · Desk Storybook</b><span>An open pop-up book on a giant desk.</span></a>
+    <a class="card" href="isles/index.html"><img src="frames/3-connected-isles.png" alt="Connected Isles concept"><b>3 · Connected Isles</b><span>Series as islands linked by sea cables.</span></a>
+  </div>
+</main>
+</body>
+</html>

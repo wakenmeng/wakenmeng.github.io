@@ -162,6 +162,7 @@ export function makeKit(H, seed = 1) {
         gg.fillStyle = ink(shutters); gg.fillRect(wx - W * 0.12, wy - Hh * 0.02, W * 0.24, Hh * 0.3);
         gg.fillStyle = ink(trim); gg.fillRect(wx - W * 0.08, wy, W * 0.16, Hh * 0.26);
         gg.fillStyle = ink('#9fd4e6'); gg.fillRect(wx - W * 0.065, wy + Hh * 0.02, W * 0.13, Hh * 0.22);
+        P.glow((gc) => gc.fillRect(wx - W * 0.065, wy + Hh * 0.02, W * 0.13, Hh * 0.22));   // the pane lights up at night (H.glowing)
         gg.fillStyle = ink(trim, 'print'); gg.fillRect(wx - W * 0.006, wy + Hh * 0.02, W * 0.012, Hh * 0.22); gg.fillRect(wx - W * 0.065, wy + Hh * 0.12, W * 0.13, Hh * 0.012);
         gg.fillStyle = ink(C.tomato); gg.fillRect(wx - W * 0.09, wy - Hh * 0.06, W * 0.18, Hh * 0.05);   // a flower box
       }

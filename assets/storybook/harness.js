@@ -52,6 +52,8 @@ export const MOODS = {
  * wide, tall, lat, mag, printScale } describes it.
  * walkKeys ({ KeyW: [0, -1], ... }: the keys that walk him; default WASD and the arrows), holdCamera (true: the camera
  * and the lens stay on the authored overview while he walks: no follow, no sight assist; a page that is a fixed view).
+ * dayGlow: the printed panes' glow by day (0: unlit glass). H.setMood(name, seconds): ease the light, the shadow colour,
+ * the panes' glow and the grade to a mood ('day' = the world's own light, or a key of moods) at runtime; H.mood: the one set.
  * H.face(angle): turn him on the spot (heading, radians; 0 faces +z) while he stands; walking clears it.
  * H.onStep(fn): fn(time, dt) every fixed step (fireflies, flicker, a turning wheel): animate on the harness clock.
  * H.onRestart(fn): fn() on restart(), so seeded extras replay too (paper-life: H.onRestart(() => life.reset(H.target))).
@@ -69,7 +71,7 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false, walkKeys = null, holdCamera = false } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, walkKeys = null, holdCamera = false, dayGlow = 0.35 } = {}) {
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
   // slow) says which pieces to print smaller (popup res), share (one print, many cards) or cut
@@ -452,7 +454,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   /** A practical light (lamp, lit door, brazier): a warm pool at dusk and night, k = relative power. */
   const lamp = (x, y, z, k = 1, dist = 10) => lamps.push([x, y, z, k, dist]);
   /** A group whose printed panes glow (P.glow): dim by day, lit at dusk and night. */
-  const glowing = (group) => { glowers.push(group); group.traverse((o) => o.userData.setGlow?.(0.35)); };
+  const glowing = (group) => { glowers.push(group); group.traverse((o) => o.userData.setGlow?.(dayGlow)); };
 
   const H = { THREE, P2, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome,
     printGround, popup, printed, cardOpts, inFrame, inReach, walkArea, sharpAt, lamp, glowing, hero: null, heroStride: null, stepHooks: [], onStep: (fn) => H.stepHooks.push(fn), restartHooks: [], onRestart: (fn) => H.restartHooks.push(fn), heroTurn: 'yaw', setHero: (h, { stride = null, turn = 'yaw' } = {}) => { H.hero = h; H.heroStride = stride; H.heroTurn = turn; }, start };
@@ -469,6 +471,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra });
     const post = new PaperPost(renderer, scene, camera, { haze: '#d8bf8e', hazeStart: 34, hazeEnd: 95, hazeAmount: 0.3, focusBand: 0.3, ramp: 0.3, maxBlur: 18,
       tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens });
+    const post0 = { ...post.o }, wrap0 = PAPER_LIGHT.wrap.value;   // the world's own light, for setMood('day')
     const M = moods[flags.MOOD];
     if (M) {
       lights.key.color.set(M.key); lights.key.intensity = M.ki; lights.fill.color.set(M.fill); lights.fill.intensity = M.fi;
@@ -481,6 +484,45 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     }
     // ?diag=key: the key light alone (look.md 8b), applied AFTER the mood so it holds in every mood
     if (flags.DIAG === 'key') { lights.fill.intensity = 0; lights.sky.intensity = 0; PAPER_LIGHT.leak.value.set('#000000'); }
+    // runtime moods: H.setMood(name, seconds) eases everything the moods set (key, fill, sky, the shadow leak, wrap, the
+    // panes' glow, the grade) from where it is now to that mood's set; the prints never change. Point lamps are fixed
+    // at start (three's light count): a mood switched to at runtime brings no lamp pools.
+    const C3 = (c) => new THREE.Color(c);
+    let moodGlow = (M && M.glow) || dayGlow, moodAnim = null;
+    const keyDir = () => lights.key.position.clone().sub(lights.key.target.position).normalize();
+    const snap = () => ({ key: lights.key.color.clone(), ki: lights.key.intensity, dir: keyDir(), fill: lights.fill.color.clone(), fi: lights.fill.intensity,
+      sky: lights.sky.color.clone(), skyG: lights.sky.groundColor.clone(), si: lights.sky.intensity, leak: PAPER_LIGHT.leak.value.clone(), wrap: PAPER_LIGHT.wrap.value, glow: moodGlow, post: { ...post.o } });
+    const moodSet = (name) => {
+      const N = moods[name];
+      if (!N) return { key: C3(L.key), ki: L.keyIntensity, dir: new THREE.Vector3(...L.keyDir).normalize(), fill: C3(L.fill), fi: L.fillIntensity, sky: C3(L.sky), skyG: C3(L.ground), si: L.skyIntensity, leak: C3(L.leak), wrap: wrap0, glow: dayGlow, post: { ...post0 } };
+      return { key: C3(N.key), ki: N.ki, dir: new THREE.Vector3(...(N.dir || L.keyDir)).normalize(), fill: C3(N.fill), fi: N.fi, sky: C3(N.sky), skyG: C3(N.skyG), si: N.si, leak: C3(N.leak), wrap: N.wrap ?? wrap0, glow: N.glow ?? dayGlow, post: { ...post0, ...N.post } };
+    };
+    const lerpPost = (a, b, e) => {
+      const o = {};
+      for (const k of Object.keys(b)) {
+        const x = a[k], y = b[k];
+        if (typeof y === 'number' && typeof x === 'number') o[k] = x + (y - x) * e;
+        else if (Array.isArray(y) && Array.isArray(x)) o[k] = y.map((v, i) => x[i] + (v - x[i]) * e);
+        else if (typeof y === 'string' && typeof x === 'string' && y[0] === '#' && x[0] === '#') o[k] = '#' + C3(x).lerp(C3(y), e).getHexString();
+        else o[k] = e < 0.5 ? x : y;
+      }
+      return o;
+    };
+    H.mood = flags.MOOD;
+    H.setMood = (name, seconds = 1.6) => { H.mood = name; moodAnim = { a: snap(), b: moodSet(name), t: 0, d: Math.max(0.01, seconds) }; };
+    function moodStep(dt) {
+      if (!moodAnim) return;
+      const m = moodAnim, a = m.a, b = m.b; m.t += dt;
+      const u = Math.min(1, m.t / m.d), e = u * u * (3 - 2 * u);
+      lights.key.color.lerpColors(a.key, b.key, e); lights.key.intensity = a.ki + (b.ki - a.ki) * e;
+      lights.key.position.copy(lights.key.target.position).addScaledVector(a.dir.clone().lerp(b.dir, e).normalize(), L.distance);
+      lights.fill.color.lerpColors(a.fill, b.fill, e); lights.fill.intensity = a.fi + (b.fi - a.fi) * e;
+      lights.sky.color.lerpColors(a.sky, b.sky, e); lights.sky.groundColor.lerpColors(a.skyG, b.skyG, e); lights.sky.intensity = a.si + (b.si - a.si) * e;
+      PAPER_LIGHT.leak.value.lerpColors(a.leak, b.leak, e); PAPER_LIGHT.wrap.value = a.wrap + (b.wrap - a.wrap) * e;
+      moodGlow = a.glow + (b.glow - a.glow) * e; for (const gr of glowers) gr.traverse((o) => o.userData.setGlow?.(moodGlow));
+      Object.assign(post.o, lerpPost(a.post, b.post, e)); post.apply();
+      if (u >= 1) { moodAnim = null; fitShadow(lights, shadowAt || target); }
+    }
 
     // choreography: the nearest card lies on top of the flat stack, so it rises first; closing is the exact reverse
     const sound = new PaperSound();
@@ -694,6 +736,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     let time = 0;
     function step(dt) {
       time += dt;
+      moodStep(dt);
       for (const h of hinges) {
         h.update(dt);
         h.sway = h.swayAmp ? windSway(time, h.x, h.z, { amp: 1.6 * h.swayAmp, heroHeight }) : 0; // about the fold line

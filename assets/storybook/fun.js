@@ -3,6 +3,9 @@
 // lands on his goggles; click a house and he walks in (the door swings on its hinge, the house shuffles, he comes out
 // with the chapter's ticket); click the pond and a paper fish jumps; poke the rubber duck; press W A S D and the giant
 // keycaps press down while he walks; the sticky notes on the desk flip up to show the chapter they are about.
+// Second batch: click the sun and it spins on its stalk into dusk, then flips to its moon side for night (the windows
+// light up, the butterflies go to sleep, fireflies come out), and back to day; shake a tree and a few leaves fall;
+// the coffee mug steams; the cactus flowers.
 // Paper rules throughout: things turn on creases, flip and rise from below the page; nothing scales or fades in.
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { makeCard, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
@@ -18,7 +21,7 @@ const QUACK = ['squeak!', 'squeak?', 'SQUEAK', 'squeak…', 'Have you tried expl
 
 export function setupFun(H, o) {
   const THREE = H.THREE, scene = H.scene, cam = H.camera, PC = () => window.__papercraft;
-  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers } = o;
+  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers, sun, trees = [], mug, cactus, life } = o;
   const hero = heroHandle.group, heroNode = heroHandle.pivot.children[0];
   const TOP = (heroNode.userData.top || 2.75) * heroNode.scale.x;
   const targets = [];
@@ -99,7 +102,10 @@ export function setupFun(H, o) {
   const restAt = (f, t) => new THREE.Vector3(f.home[0] + 0.5 * Math.sin(t * 0.7 + f.ph), 1.0 + 0.25 * Math.sin(t * 1.9 + f.ph), f.home[1] + 0.4 * Math.cos(t * 0.55 + f.ph));
   const headTop = () => new THREE.Vector3(hero.position.x, hero.position.y + TOP + 0.12, hero.position.z);
   function updateFlies(dt) {
+    const asleep = nightK() > 0.6;
     for (const f of flies) {
+      f.g.visible = !asleep;
+      if (asleep) { f.mode = 'rest'; continue; }
       f.cool -= dt;
       const p = new THREE.Vector3(), e = time - f.t0;
       let flap = 0.25 + 0.95 * Math.abs(Math.sin(time * 10 + f.ph));
@@ -266,6 +272,91 @@ export function setupFun(H, o) {
     openNote = i;
   }
 
+  // ---- the sun: day -> dusk (one full turn on its stalk) -> night (half a turn more: the moon on its back) -> day ----
+  const MOODS = ['day', 'dusk', 'night'], NIGHT = { day: 0, dusk: 0.45, night: 1 };
+  const nightK = () => NIGHT[H.mood] ?? 0;
+  const sunNode = sun.pivot.children[0], spin = { from: 0, to: 0, t0: -9, d: 1.5 };
+  tag(sun.group, { kind: 'sun' });
+  function nextMood() {
+    const i = (MOODS.indexOf(H.mood) + 1) % MOODS.length, name = MOODS[i < 0 ? 0 : i];
+    spin.from = sunNode.rotation.y; spin.to = spin.from + (name === 'dusk' ? Math.PI * 2 : Math.PI); spin.t0 = time;
+    H.setMood(name, 1.8); life?.setNight(NIGHT[name]);
+  }
+
+  // ---- trees: a click shakes one from its trunk and a few paper leaves drift down, rest on the page, and go ------
+  const leafGeo = (() => { const g = new THREE.ShapeGeometry(new THREE.Shape(cuts.leaf().map(([x, y]) => new THREE.Vector2(x, y)))); g.center(); return g; })();
+  const leafMats = ['#8dbb5e', '#f0bf45', '#d9573f', '#6aa352'].map((c) => paperMaterial({ color: c, side: THREE.DoubleSide }));
+  const leaves = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(leafGeo, leafMats[0]); m.visible = false; m.castShadow = true; m.scale.setScalar(1.1); m.userData = { t: 0, x0: 0, z0: 0, ph: 0, rest: -1 }; scene.add(m); return m; });
+  trees.forEach((tr, i) => { tag(tr.handle.group, { kind: 'tree', i }); tr.shakeT = null; });
+  function shake(i) {
+    const tr = trees[i]; tr.shakeT = time;
+    let n = 0;
+    for (const m of leaves) {
+      if (m.visible || n >= 5) continue; n++;
+      Object.assign(m.userData, { t: 0, x0: tr.x + (Math.random() - 0.5) * 3.4 * tr.s, z0: tr.z + 0.6 + Math.random() * 1.4, y0: (4.2 + Math.random() * 1.6) * tr.s, ph: Math.random() * 6.28, rest: -1, delay: n * 0.12 });
+      m.material = leafMats[Math.floor(Math.random() * leafMats.length)]; m.scale.setScalar(1.1); m.visible = true; m.position.set(m.userData.x0, m.userData.y0, m.userData.z0);
+    }
+  }
+  function updateTrees(dt) {
+    for (const tr of trees) {
+      if (tr.shakeT === null) continue;
+      const e = time - tr.shakeT, node = tr.handle.pivot.children[0];
+      node.rotation.z = e < 1.4 ? 0.1 * Math.sin(e * 17) * Math.exp(-e * 2.6) : 0;
+      if (e >= 1.4) tr.shakeT = null;
+    }
+    for (const m of leaves) {
+      if (!m.visible) continue;
+      const u = m.userData; u.t += dt;
+      if (u.t < u.delay) continue;
+      const t = u.t - u.delay;
+      if (u.rest < 0) {   // falling: a slow sideways flutter, rocking face-up as creased paper does
+        const y = u.y0 - 1.3 * t;
+        m.position.set(u.x0 + Math.sin(t * 2.3 + u.ph) * 0.7, Math.max(0.03, y), u.z0 + Math.cos(t * 1.7 + u.ph) * 0.3);
+        m.rotation.set(-Math.PI / 2 + 0.6 * Math.sin(t * 3.1 + u.ph), 0, t * 1.4 + u.ph);
+        if (y <= 0.03) { u.rest = t; m.rotation.set(-Math.PI / 2, 0, m.rotation.z); }
+      } else {             // on the page a while, then shrinks away (the one shrink allowed: a piece leaving)
+        const k = t - u.rest;
+        if (k > 2.6) { const s2 = Math.max(0, 1 - (k - 2.6) / 0.4); m.scale.setScalar(1.1 * s2); if (s2 <= 0) m.visible = false; }
+      }
+    }
+  }
+
+  // ---- the coffee mug: paper steam curls (a disc with a spiral cut) rise from the coffee, turning, and go -------------
+  const curlGeo = (() => { const g = new THREE.ShapeGeometry(new THREE.Shape(cuts.curl().map(([x, y]) => new THREE.Vector2(x, y)))); return g; })();
+  const steamMat = paperMaterial({ color: '#f4ead8', side: THREE.DoubleSide });
+  const puffs = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(curlGeo, steamMat); m.visible = false; m.userData = { t: 0 }; scene.add(m); return m; });
+  for (const h of mug?.handles || []) tag(h.group, { kind: 'mug' });
+  function steam() {
+    let n = 0;
+    for (const m of puffs) { if (m.visible || n >= 3) continue; m.userData = { t: -n * 0.45, ph: Math.random() * 6.28, dx: (Math.random() - 0.5) * 1.2 }; m.visible = true; m.scale.setScalar(0.001); n++; }
+  }
+  function updateSteam(dt) {
+    const [mx, my, mz] = mug?.top || [0, 0, 0];
+    for (const m of puffs) {
+      if (!m.visible) continue;
+      const u = m.userData; u.t += dt;
+      if (u.t < 0) { m.scale.setScalar(0.001); continue; }
+      const t = u.t, L = 2.6, k = t / L;
+      m.position.set(mx + u.dx + Math.sin(t * 2 + u.ph) * 0.5, my + 0.3 + t * 2.1, mz);
+      m.rotation.set(0, yawTo(m.position), t * 1.2 + u.ph);
+      m.scale.setScalar(1.5 * Math.min(1, t / 0.12) * (k > 0.8 ? Math.max(0, 1 - (k - 0.8) / 0.2) : 1));   // grows from the cup's lip, shrinks away at the end
+      if (k >= 1) m.visible = false;
+    }
+  }
+
+  // ---- the cactus: a bud of six paper petals that opens on a click, holds, and closes again ------------------------
+  const bloom = (() => {
+    if (!cactus?.handle) return null;
+    const g = new THREE.Group(); g.position.set(...cactus.top); g.scale.setScalar(cactus.scale || 1); scene.add(g);
+    const petal = new THREE.Shape(); petal.moveTo(0, 0); petal.bezierCurveTo(0.42, 0.25, 0.38, 1.0, 0, 1.25); petal.bezierCurveTo(-0.38, 1.0, -0.42, 0.25, 0, 0);
+    const pg = new THREE.ShapeGeometry(petal, 12), pm = paperMaterial({ color: '#ef8aa0', side: THREE.DoubleSide }), pm2 = paperMaterial({ color: '#f6b3c1', side: THREE.DoubleSide });
+    const ps = Array.from({ length: 6 }, (_, i) => { const yaw = new THREE.Group(); yaw.rotation.y = i * Math.PI / 3; const m = new THREE.Mesh(pg, i % 2 ? pm : pm2); m.castShadow = true; m.rotation.x = 0.12; yaw.add(m); g.add(yaw); return { m, s: { x: 0.12, v: 0 } }; });
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.3, 14), paperMaterial({ color: '#f0bf45' })); eye.rotation.x = -Math.PI / 2; eye.position.y = 0.12; g.add(eye);
+    tag(cactus.handle.group, { kind: 'cactus' });
+    return { ps, until: -1 };
+  })();
+  const flower = () => { if (bloom) bloom.until = time + 6; };
+
   // ---- the clock --------------------------------------------------------------------------------------------------
   H.onStep((_, dt) => {
     time += dt;
@@ -291,6 +382,9 @@ export function setupFun(H, o) {
     updatePond(dt);
     if (duckT !== null) { const e = time - duckT; duckNode.rotation.z = e < 1.6 ? 0.2 * Math.sin(e * 15) * Math.exp(-e * 2.8) : 0; if (e >= 1.6) duckT = null; }
     for (const c of caps) c.h.pivot.position.y = spring(c.s, down.has(c.l) ? -1.0 : 0, dt, 400, 26);
+    { const u = Math.min(1, (time - spin.t0) / spin.d); sunNode.rotation.y = spin.from + (spin.to - spin.from) * (1 - (1 - u) ** 3); }
+    updateTrees(dt); updateSteam(dt);
+    if (bloom) bloom.ps.forEach((p, i) => { p.m.rotation.x = spring(p.s, time < bloom.until ? 1.15 : 0.12, dt, 120 - i * 6, 11); });
     pads.forEach((p, i) => { p.pivot.rotation.x = -spring(p.s, openNote === i ? 1.85 : 0, dt, 120, 13); });
   });
 
@@ -321,6 +415,10 @@ export function setupFun(H, o) {
     else if (f.kind === 'pond') jump();
     else if (f.kind === 'duck') quack();
     else if (f.kind === 'note') noteClick(f.i);
+    else if (f.kind === 'sun') nextMood();
+    else if (f.kind === 'tree') shake(f.i);
+    else if (f.kind === 'mug') steam();
+    else if (f.kind === 'cactus') flower();
     else if (f.kind === 'bubble' && f.link) location.href = f.link;
   }
   return { hit, act, closeNotes };

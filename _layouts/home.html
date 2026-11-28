@@ -65,7 +65,7 @@ body_class: home
     <span class="lbl">Latest</span> Chapter {{ total }} · <em>{{ latest.title }}</em> <span class="go">▸</span>
   </a>
 </main>
-<div class="desk-hint" aria-hidden="true">drag to look around · click the desk to fold the book</div>
+<div class="desk-hint" aria-hidden="true">try clicking things · W A S D walks · click the desk to fold the book</div>
 {%- comment -%} the sticky notes on the desk are about these chapters (the order of NOTES in book.js) {%- endcomment -%}
 {%- assign note_urls = "/posts/scaling-token-bucket-to-1m-ops/ /posts/why-can-not-close-a-go-channel-twice/ /posts/fern-neobank-backend/" | split: " " -%}
 <script type="application/json" id="book-data">{"featured": {{ featured.key | jsonify }}, "second": {{ second.key | jsonify }}, "v": {{ site.time | date: '%s' | append: '-2' | jsonify }},

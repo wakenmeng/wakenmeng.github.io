@@ -6,7 +6,7 @@
 // The RIGHT page pops up the latest chapter's place (its series landmark, from _data/series.yml) with the hero diver.
 // Narrow windows (phones, side panes) and no-WebGL fall back to the contents in normal page flow under the scene.
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { prismFold, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
+import { prismFold, paperMaterial, makeCard } from 'papercraft/lib/paperkit-3d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness } from 'papercraft/harness.js';
 import { C, makeKit, shade, rgba, ICONS } from 'papercraft/pieces.js';
@@ -22,10 +22,12 @@ const printCache = await openPrintCache(DATA.v);   // repeat visits: the cards p
 performance.mark('sb:cache');
 
 const DESK = '#c39466';
-const H = createHarness({ ground: DESK, view: { pitch: 50, dist: 84, target: [0, 1.5, -11], closer: 2.1 }, bounds: { x0: -62, x1: 62, z0: -62, z1: 30 },
+// a window narrower than 16:9 (a 16:10 laptop, 4:3) keeps the 16:9 width of desk in view: the camera backs off a little
+const deskFit = (a) => (a >= 1.15 && a < 16 / 9 ? Math.min(1.25, (16 / 9) / a) : 1);
+const H = createHarness({ ground: DESK, view: { pitch: 50, dist: 84 * deskFit(innerWidth / Math.max(1, innerHeight)), target: [0, 1.5, -11], closer: 2.1 }, bounds: { x0: -62, x1: 62, z0: -62, z1: 30 },
   light: { leak: '#99582c', key: '#ffe2bc' }, lens: { focusBand: 0.64, ramp: 0.3, maxBlur: 12, nearGain: 1.2, haze: '#c99a64' }, focus: [0, 0, -12], subject: [11.5, -11],   // a wide sharp band: the page carries text
   // the hero walks (fun.js): W A S D or a click on the meadow; the view stays on the book while he does
-  play: true, walkKeys: { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, holdCamera: true, walkArea: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.2 } });
+  dayGlow: 0, play: true, walkKeys: { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, holdCamera: true, walkArea: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.2 } });
 const K = makeKit(H, 21);
 const { tree, bush, tallGrass, flowers, fence, sign, crate, fernBank, bucketTower, library, bookStack, relayMast, shed, wrench, diver, rnd } = K;
 const D = (g) => { const d = P2.draw2; return { ell: (...a) => d.ell(g, ...a), rect: (...a) => d.rect(g, ...a), poly: (...a) => d.poly(g, ...a) }; };
@@ -55,7 +57,7 @@ H.printGround(({ g, W, ppu, X, Z, rnd: r }) => {
   const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * ppu, (z1 - z0) * ppu); };
   // a paper clip on the desk (flat things are printed; the sticky notes are cards of their own: fun.js)
   g.strokeStyle = '#9aa3ad'; g.lineWidth = 0.28 * ppu; g.lineCap = 'round';
-  g.beginPath(); g.roundRect(X(-28.4), Z(-18), 1.6 * ppu, 4.6 * ppu, 0.8 * ppu); g.stroke(); g.beginPath(); g.roundRect(X(-28.0), Z(-17.4), 0.9 * ppu, 3.2 * ppu, 0.45 * ppu); g.stroke();
+  g.beginPath(); g.roundRect(X(-27.6), Z(-27.5), 1.6 * ppu, 4.6 * ppu, 0.8 * ppu); g.stroke(); g.beginPath(); g.roundRect(X(-27.2), Z(-26.9), 0.9 * ppu, 3.2 * ppu, 0.45 * ppu); g.stroke();
   // the book: its shadow on the desk, the red cloth cover, two pages curling into the gutter, the stacked page edges
   g.fillStyle = rgba('#3a1a08', 0.35); g.filter = `blur(${0.8 * ppu}px)`; g.fillRect(X(BOOK.x0 - COVER + 0.8), Z(BOOK.z0 - COVER + 0.9), (BOOK.x1 - BOOK.x0 + 2 * COVER) * ppu, (BOOK.z1 - BOOK.z0 + 2 * COVER) * ppu); g.filter = 'none';
   rect(BOOK.x0 - COVER, BOOK.z0 - COVER, BOOK.x1 + COVER, BOOK.z1 + COVER, '#9a3a2c');
@@ -91,13 +93,22 @@ for (const x of [-11.5, 11.5]) H.popup(P2.shape.rect(23, 0.9), pageEdge, { x, z:
 
 // ---- the pop-up chapter on the right page ------------------------------------------------------------------------
 const hillPaint = (col) => (P) => { const { box } = P; P.gradient(shade(col, 0.12), shade(col, -0.12), 0); P.felt(0.3); P.layer((gg) => { for (let i = 0; i < 10; i++) { gg.beginPath(); gg.arc(box.x0 + P.r() * box.w, box.y0 + (0.2 + P.r() * 0.5) * box.h, box.h * 0.09, 0, 7); gg.fill(); } }, shade(col, 0.18), { lip: 0.8 }); P.marks('tick', { color: shade(col, -0.3), alpha: 0.35, size: 0.06, density: 0.6 }); P.innerShade(shade(col, -0.6), { alpha: 0.3, blurPx: 10 }); };
-H.popup(P2.roughen(P2.shape.radial(rnd, { cx: 0, cy: 7.6, rx: 2.1, ry: 2.1, lobes: 12, depth: 0.22, spiky: true, stalk: { w: 0.35, base: 0 } }), rnd),
-  (P) => { const { box } = P; P.fill(C.sun); P.layer((gg) => { gg.beginPath(); gg.arc((box.x0 + box.x1) / 2, box.y1 - box.w * 0.5, box.w * 0.3, 0, 7); gg.fill(); }, shade(C.sun, 0.15), { lip: 1 }); P.layer((gg) => { gg.fillRect(-0.18, box.y0 - 1, 0.36, box.h * 0.7); }, '#c49a5a', { lip: 0.5 }); P.innerShade('#8a5a10', { alpha: 0.3, blurPx: 8 }); },
-  { x: 16.5, z: -24.3, yaw: 0 });
+// the sun on its paper stalk; a moon is printed on its back (fun.js spins it round on the stalk for dusk and night)
+const SUN = (() => {
+  const pts = P2.roughen(P2.shape.radial(rnd, { cx: 0, cy: 7.6, rx: 2.1, ry: 2.1, lobes: 12, depth: 0.22, spiky: true, stalk: { w: 0.35, base: 0 } }), rnd);
+  const stalk = (P) => P.layer((gg) => { gg.fillRect(-0.18, P.box.y0 - 1, 0.36, P.box.h * 0.7); }, '#c49a5a', { lip: 0.5 });
+  const sun = (P) => { const { box } = P; P.fill(C.sun); P.layer((gg) => { gg.beginPath(); gg.arc((box.x0 + box.x1) / 2, box.y1 - box.w * 0.5, box.w * 0.3, 0, 7); gg.fill(); }, shade(C.sun, 0.15), { lip: 1 }); stalk(P); P.innerShade('#8a5a10', { alpha: 0.3, blurPx: 8 }); };
+  const moon = (P) => { const { box } = P, cx = (box.x0 + box.x1) / 2, cy = box.y1 - box.w * 0.5;
+    P.fill('#2f3f6e'); P.layer((gg) => { gg.beginPath(); gg.arc(cx, cy, box.w * 0.3, 0, 7); gg.arc(cx + box.w * 0.13, cy + box.w * 0.08, box.w * 0.25, 0, 7, true); gg.fill(); }, '#f6ecd2', { lip: 1 });
+    P.layer((gg) => { for (const [dx, dy, r] of [[-0.3, 0.25, 0.05], [0.28, -0.22, 0.04], [0.33, 0.3, 0.03]]) { gg.beginPath(); gg.arc(cx + dx * box.w, cy + dy * box.w, r * box.w, 0, 7); gg.fill(); } }, '#ffe08a', { lip: 0.6 });
+    stalk(P); P.innerShade('#0e1630', { alpha: 0.35, blurPx: 8 }); };
+  const node = makeCard(pts, { ...H.cardOpts(16.5, -24.3), paint: sun, back: moon, backRes: 1, folds: ['bottom'] });
+  return H.popup(null, null, { node, height: 9.7, x: 16.5, z: -24.3, yaw: 0 });
+})();
 H.stack(11.6, -22.5, [0, 1, 2].map((k) => ({ pts: P2.roughen(P2.shape.hill(rnd, { w: 18.6 - k * 1.6, h: 5.6 - k * 1.4, bumps: 2 + k }), rnd), paint: hillPaint(shade('#6f9f55', -0.12 + k * 0.12)), d: k * 0.9, dx: (k - 1) * 0.8 })), { yaw: 0 });
 // the featured series' landmark front and centre, a second series' landmark beside it, smaller
 // each returns what fun.js needs to walk the hero in: a house (box fold: a door he can enter) or a landmark he visits
-const houseInfo = (handle, x, z, o) => ({ handle, node: handle.node, x, z, yaw: o.yaw, w: o.w, d: o.d, wallH: o.wallH, door: o.door });
+const houseInfo = (handle, x, z, o) => (H.glowing(handle.group), { handle, node: handle.node, x, z, yaw: o.yaw, w: o.w, d: o.d, wallH: o.wallH, door: o.door });
 const LANDMARK = {
   fern: (x, z, s) => { const o = { yaw: 0.12, w: 6.2 * s, d: 4.6 * s, wallH: 3.9 * s, roofH: 2.0 * s, door: shade(C.teal, -0.2), solid: 0 }; return houseInfo(fernBank(x, z, o), x, z, o); },
   bucket: (x, z, s) => { const h = bucketTower(x, z, { s: 0.95 * s }); crate(x + 3 * s, z + 1.6, { s: 0.7 * s, mark: 'coin' }); return { handle: h, x, z, yaw: 0, visit: 2.4 * s }; },
@@ -109,7 +120,7 @@ const featured = LANDMARK[DATA.featured] ? DATA.featured : 'fern';
 const second = LANDMARK[DATA.second] && DATA.second !== featured ? DATA.second : (featured === 'bucket' ? 'fern' : 'bucket');
 const PLACES = [{ ...LANDMARK[featured](7.4, -15.6, 1), link: DATA.links?.featured || null }, { ...LANDMARK[second](17.6, -15.4, 0.82), link: DATA.links?.second || null }];
 sign(12.6, -11.4, { fern: 'fern', bucket: 'bucket', library: 'book', relay: 'antenna', shed: 'gear' }[featured]);
-for (const [x, z, s] of [[3.6, -19.8, 0.8], [20.2, -20.4, 0.8], [19.2, -9.8, 0.75], [3.8, -7.2, 0.8]]) tree(x, z, { s });
+const TREES = [[3.6, -19.8, 0.8], [20.2, -20.4, 0.8], [19.2, -9.8, 0.75], [3.8, -7.2, 0.8]].map(([x, z, s]) => ({ handle: tree(x, z, { s }), x, z, s }));
 bush(14.2, -18.6, { s: 0.7 }); bush(4.8, -11.5, { s: 0.7 }); bush(20.2, -2.5, { s: 0.7 });
 flowers(6.2, -3.2, { s: 0.8 }); flowers(14.8, -7.6, { s: 0.8, col: C.tomato }); flowers(11.4, -21.2, { s: 0.7, col: C.cream });
 tallGrass(15.2, -1.6, { cols: 2, rows: 1, s: 0.8 }); tallGrass(5, -1.2, { cols: 2, rows: 1, s: 0.75 });
@@ -117,15 +128,15 @@ fence(4.6, -12.2, { w: 3.4, yaw: 0.12 });
 const heroHandle = diver(10.2, -6.2, { scale: 1.3 });
 
 // ---- the giant desk things: mug, rubber duck, W A S D keycaps, a cactus, a pencil cup -----------------------------
-let DUCK = null; const KEYCAPS = {};
+let DUCK = null, CACTUS = null; const KEYCAPS = {}, MUG = { handles: [], top: [-29.5, 9.2, -21.6] };
 const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 - Math.PI / n + i / n * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r + r]; }).reverse();
 {
   const glaze = (P) => { const { box } = P; P.gradient(shade(C.cobalt, 0.08), shade(C.cobalt, -0.12), 0); P.layer((gg) => { gg.fillRect(box.x0 - 1, box.y0 + box.h * 0.78, box.w + 2, box.h * 0.08); }, C.sun, { lip: 0.8 }); P.layer((gg) => { for (let i = 0; i < 4; i++) { gg.beginPath(); gg.arc(box.x0 + box.w * (0.2 + (i % 2) * 0.5), box.y0 + box.h * (0.18 + i * 0.15), box.w * 0.16, 0, 7); gg.fill(); } }, C.cream, { lip: 0.8 }); P.innerShade('#1a2a50', { alpha: 0.3, blurPx: 8 }); };
   const coffee = (P) => { const { box, g } = P; P.fill('#5a3420'); P.layer((gg) => { gg.beginPath(); gg.ellipse((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, box.w * 0.36, box.h * 0.36, 0, 0, 7); gg.fill(); }, '#8a5a38', { lip: 0.6 }); P.draw(() => { g.strokeStyle = '#e8d2b0'; g.lineWidth = box.w * 0.03; g.beginPath(); for (let a = 0; a < 9; a += 0.2) { const rr = 0.4 + a * 0.32; g.lineTo((box.x0 + box.x1) / 2 + Math.cos(a) * rr, (box.y0 + box.y1) / 2 + Math.sin(a) * rr); } g.stroke(); }); };
-  const node = prismFold(roundFoot(5.2), { h: 11, roof: 'flat', paper: H.paper, seed: 5, paints: { wall: glaze, roof: coffee }, print: H.cardOpts(-31, -33) });
-  H.popup(null, null, { node, height: 11, x: -31, z: -29.5, solid: 5 });
+  const node = prismFold(roundFoot(4.3), { h: 9, roof: 'flat', paper: H.paper, seed: 5, paints: { wall: glaze, roof: coffee }, print: H.cardOpts(-29.5, -21) });
+  MUG.handles.push(H.popup(null, null, { node, height: 9, x: -29.5, z: -17.3, solid: 4.2 }));
   const [hp, hpaint] = P2.drawnPiece((g, ink) => { g.fillStyle = ink(C.cobalt); g.beginPath(); g.arc(0, 5.2, 3, -Math.PI / 2, Math.PI / 2, true); g.arc(0, 5.2, 1.7, Math.PI / 2, -Math.PI / 2, false); g.closePath(); g.fill(); }, { w: 7, h: 8.6, name: 'handle' });
-  H.popup(hp, hpaint, { x: -35.6, z: -34.6, yaw: 0.1 });
+  MUG.handles.push(H.popup(hp, hpaint, { x: -33.3, z: -21.5, yaw: 0.1, scale: 0.82 }));
 }
 {
   const [pts, paint] = P2.drawnPiece((g, ink) => {
@@ -147,7 +158,7 @@ const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a =
   }
 }
 { const [pts, paint] = P2.drawnPiece((g, ink) => { g.fillStyle = ink('#c8603e'); D(g).poly([[-2.2, 0], [2.2, 0], [2.7, 3], [-2.7, 3]]); g.fillStyle = ink(shade('#c8603e', 0.15)); D(g).rect(-2.9, 2.8, 5.8, 0.8, 0.2); g.fillStyle = ink('#5f9a55'); D(g).rect(-0.9, 3.4, 1.8, 6, 0.9); D(g).rect(-2.6, 5.4, 1.2, 2.6, 0.6); D(g).rect(-2.6, 5.4, 2.2, 0.9, 0.45); D(g).rect(1.3, 6.6, 1.1, 2.2, 0.55); D(g).rect(0.5, 6.6, 1.9, 0.8, 0.4); g.fillStyle = ink('#ef8aa0'); D(g).ell(0, 9.6, 0.7, 0.5); g.fillStyle = ink('#3f7a46', 'print'); for (let y = 4; y < 9; y += 0.8) D(g).rect(-0.08, y, 0.16, 0.4); }, { w: 6.4, h: 10.4, name: 'cactus' });
-  H.popup(pts, paint, { x: 35, z: -31, cross: true }); }
+  CACTUS = H.popup(pts, paint, { x: -17, z: -31, cross: true, scale: 0.85 }); }
 { const node = prismFold(roundFoot(3.4, 10), { h: 7.5, roof: 'none', paper: H.paper, seed: 9, paints: { wall: (P) => { P.gradient('#e8d8b8', '#c9b48e', 0); P.marks('stripe', { color: C.teal, alpha: 0.7, size: 0.12 }); P.innerShade('#4a3420', { alpha: 0.3, blurPx: 6 }); } }, print: H.cardOpts(-30, 10) });
   H.popup(null, null, { node, height: 7.5, x: -32.5, z: 12.5, solid: 3 });
   const pencil = (col, len) => P2.drawnPiece((g, ink) => { g.fillStyle = ink(col); D(g).rect(-0.55, 0, 1.1, len); g.fillStyle = ink('#e9c89a'); D(g).poly([[-0.55, len], [0.55, len], [0, len + 1.6]]); g.fillStyle = ink('#3a3036'); D(g).poly([[-0.2, len + 1.0], [0.2, len + 1.0], [0, len + 1.6]]); g.fillStyle = ink(shade(col, -0.18), 'print'); D(g).rect(-0.1, 0, 0.2, len); }, { w: 1.4, h: len + 1.8, name: 'pencil' });
@@ -155,6 +166,7 @@ const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a =
 }
 
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 3, wind: [0.9, 0.3] });
+life.flyers({ count: 16, colors: ['#fff2a0', '#ffd75a'], glow: 2.2, size: 0.08, anchors: [[6, -4], [12, -8], [16, -3], [9, -12], [15, -12], [6, -15]], roam: 1.3, height: [0.3, 1.1], day: 0, night: 1 });   // fireflies, only at night
 life.flyers({ count: 3, colors: ['#fff6e0', C.sun, C.coral], anchors: [[6.2, -3.2], [14.8, -7.6], [11.4, -21.2]], roam: 1.2 });
 life.reset(H.target);
 H.onStep((t, dt) => life.update(dt, H.target));
@@ -287,7 +299,8 @@ performance.mark('sb:contents');
 
 // the easter eggs (fun.js): walking, waving, butterflies, doors, the fish, the duck, the keycaps, the notes
 const fun = setupFun(H, { heroHandle, walkRect: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.6 }, pond: { x: 17, z: -4, rx: 2.8, rz: 1.7 },
-  houses: PLACES, duck: DUCK, keycaps: KEYCAPS, notes: NOTES, flowers: [[6.2, -3.2], [14.8, -7.6]] });
+  houses: PLACES, duck: DUCK, keycaps: KEYCAPS, notes: NOTES, flowers: [[6.2, -3.2], [14.8, -7.6]],
+  sun: SUN, trees: TREES, mug: MUG, cactus: { handle: CACTUS, top: [-17, 8.4, -31], scale: 0.85 }, life });
 
 // leaves: the HTML contents own the leaf (window.sbContents, inline in the home layout); the print follows it
 addEventListener('sb:leaf', (e) => { state.leaf = e.detail; redraw(); });
@@ -346,6 +359,7 @@ let narrow = null;
 function fit() {
   const isNarrow = canvas.clientWidth / Math.max(1, canvas.clientHeight) < 1.15 || canvas.clientWidth < 760;
   if (isNarrow !== narrow) { narrow = isNarrow; body.classList.toggle('book-narrow', narrow); }
+  H.view.dist = 84 * deskFit(innerWidth / Math.max(1, innerHeight));
 }
 H.start();
 addEventListener('resize', fit); fit();

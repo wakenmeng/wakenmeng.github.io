@@ -918,7 +918,7 @@ export class PaperPost {
     this.focus = new THREE.Vector3();
     renderer.toneMapping = THREE.NoToneMapping;
     const rtOpts = { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace };
-    this.rtScene = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, samples: 4 });
+    this.rtScene = new THREE.WebGLRenderTarget(2, 2, { ...rtOpts, samples: this.o.msaa ?? 4 });   // msaa: 4 (default), 2 is plenty under the lens blur
     this.rtScene.depthTexture = new THREE.DepthTexture(2, 2);
     this.rtDof = new THREE.WebGLRenderTarget(2, 2, rtOpts);
     const shared = {

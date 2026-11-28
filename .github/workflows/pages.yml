@@ -31,6 +31,16 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # the home page's pop-up book (assets/storybook/) as one minified module: assets/storybook/dist/book.min.js
+      - name: Build the storybook bundle
+        run: npm ci && npm run build:storybook
+
       - name: Build with Jekyll
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
         env:

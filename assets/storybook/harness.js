@@ -54,6 +54,10 @@ export const MOODS = {
  * and the lens stay on the authored overview while he walks: no follow, no sight assist; a page that is a fixed view).
  * dayGlow: the printed panes' glow by day (0: unlit glass). H.setMood(name, seconds): ease the light, the shadow colour,
  * the panes' glow and the grade to a mood ('day' = the world's own light, or a key of moods) at runtime; H.mood: the one set.
+ * prCap: the most device pixels per CSS pixel the scene renders at (2 = full retina; 1.5 costs ~half the fill).
+ * H.setPixelRatio(cap): change prCap at runtime (an adaptive quality step). H.setMaxFps(fps | 0): render at most that
+ * many frames a second (an idle page at 30). H.pause(true | false): stop and restart the loop (the canvas off screen).
+ * light.blockerSamples / light.filterSamples: the soft shadows' cost per pixel (default 16 / 24).
  * H.face(angle): turn him on the spot (heading, radians; 0 faces +z) while he stands; walking clears it.
  * H.onStep(fn): fn(time, dt) every fixed step (fireflies, flicker, a turning wheel): animate on the harness clock.
  * H.onRestart(fn): fn() on restart(), so seeded extras replay too (paper-life: H.onRestart(() => life.reset(H.target))).
@@ -71,7 +75,7 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false, walkKeys = null, holdCamera = false, dayGlow = 0.35 } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, walkKeys = null, holdCamera = false, dayGlow = 0.35, prCap = 2 } = {}) {
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
   // slow) says which pieces to print smaller (popup res), share (one print, many cards) or cut
@@ -113,12 +117,13 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   // window. ?ss=2 supersamples (renders at 2x and lets the browser downsample): review captures at the shipped frames'
   // edge smoothness; the live view on a retina screen gets the same from its pixel ratio.
   const SS = Math.max(1, Number(Q.get('ss')) || 1);
+  let prCapNow = prCap;
   const pair = (s, re) => { const m = re.exec(String(s ?? '')); return m ? [Number(m[1]), Number(m[2])] : null; };
   const SIZE = pair(Q.get('size'), /^(\d+)x(\d+)$/i) || size;
   const ASPECT = (() => { const p = pair(Q.get('aspect') ?? aspect, /^([\d.]+)\s*[:x/]\s*([\d.]+)$/i); return p ? p[0] / p[1] : typeof aspect === 'number' ? aspect : null; })();
   function frameBox() {   // drawing size (CSS px; times pr = device px), its size on screen (cw x ch) and pixel ratio
     if (SIZE) { const k = Math.min(1, innerWidth / SIZE[0], innerHeight / SIZE[1]); return { w: SIZE[0], h: SIZE[1], cw: SIZE[0] * k, ch: SIZE[1] * k, pr: SS }; }
-    const pr = Math.min(3, Math.min(devicePixelRatio, 2) * SS);
+    const pr = Math.min(3, Math.min(devicePixelRatio, prCapNow) * SS);
     if (ASPECT) { const cw = Math.min(innerWidth, innerHeight * ASPECT), ch = cw / ASPECT; return { w: Math.round(cw), h: Math.round(ch), cw, ch, pr }; }
     return { w: innerWidth, h: innerHeight, cw: innerWidth, ch: innerHeight, pr };
   }
@@ -468,7 +473,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // camera sees them (a key from behind the camera hides every shadow)
     const lights = paperLights(scene, L);
     PAPER_LIGHT.leak.value.set(L.leak);      // the world's shadow colour (light.leak), more saturated than the ground, never grey (default: a warm ground's day amber; other light: assets/lights.json)
-    enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra });
+    enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra, ...(L.blockerSamples ? { blockerSamples: L.blockerSamples } : {}), ...(L.filterSamples ? { filterSamples: L.filterSamples } : {}) });
     const post = new PaperPost(renderer, scene, camera, { haze: '#d8bf8e', hazeStart: 34, hazeEnd: 95, hazeAmount: 0.3, focusBand: 0.3, ramp: 0.3, maxBlur: 18,
       tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens });
     const post0 = { ...post.o }, wrap0 = PAPER_LIGHT.wrap.value;   // the world's own light, for setMood('day')
@@ -801,7 +806,16 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     }
     if (walkArea && (heroPos.x < walkArea.x0 || heroPos.x > walkArea.x1 || heroPos.z < walkArea.z0 || heroPos.z > walkArea.z1)) console.warn('papercraft: the hero starts outside walkArea: he cannot move');
     let last = performance.now(), auto = true;
-    renderer.setAnimationLoop((now) => { if (!auto) return; step(Math.min(0.05, Math.max(0, (now - last) / 1000))); last = now; render(); }); // dt clamped to [0, 50 ms]
+    let minGap = 0, paused = false;
+    H.setMaxFps = (fps) => { minGap = fps ? 1000 / fps - 2 : 0; };                     // -2 ms: a 60 Hz tick never just misses
+    H.pause = (p) => { paused = !!p; if (!paused) last = performance.now(); };
+    H.setPixelRatio = (cap) => { if (cap === prCapNow) return; prCapNow = cap; resize(); };
+    renderer.setAnimationLoop((now) => {
+      if (!auto || paused) return;
+      if (minGap && now - last < minGap) return;                                     // a frame-rate cap: skip this tick
+      step(Math.min(0.05, Math.max(0, (now - last) / 1000))); last = now; render();
+      H.onFrame?.(now);
+    }); // dt clamped to [0, 50 ms]
     function restart() { // a full reset: hinges flat, the hero back at his start, the camera on its first view
       time = 0; for (const h of hinges) h.reset(0);
       heroPos.copy(HERO0); sync(); facing = 1; hero.pivot.scale.x = 1; moved = false; looking = false; view.dist = DIST0;

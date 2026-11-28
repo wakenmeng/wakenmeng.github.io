@@ -1,0 +1,12 @@
+{
+  "name": "waken-dev-storybook",
+  "private": true,
+  "description": "Builds the home page's pop-up book into one minified module for production (Jekyll serves the source modules in development).",
+  "scripts": {
+    "build:storybook": "esbuild assets/storybook/book.js --bundle --minify --format=esm --target=es2022 --alias:papercraft=./assets/storybook --legal-comments=none --outfile=assets/storybook/dist/book.min.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.2",
+    "three": "0.187.0"
+  }
+}

@@ -94,7 +94,13 @@ body_class: home
   })();
 </script>
 {%- assign sb = '/assets/storybook/' | relative_url -%}
-<!-- the import map first: module preloads resolve their imports through it -->
+{%- if jekyll.environment == 'production' and site.data.storybook.bundle != false %}
+<!-- production: the whole book (three.js included) in one minified module, built in CI by `npm run build:storybook` -->
+<link rel="modulepreload" href="{{ sb }}dist/book.min.js?v={{ site.time | date: '%s' }}">
+<script type="module" src="{{ sb }}dist/book.min.js?v={{ site.time | date: '%s' }}"></script>
+{%- else %}
+<!-- development: the source modules through an import map (no build step); the import map first: module preloads
+     resolve their imports through it -->
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "{{ '/assets/storybook/' | relative_url }}" } }</script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin>
@@ -104,3 +110,4 @@ body_class: home
 <link rel="modulepreload" href="{{ sb }}{{ f }}">
 {%- endfor %}
 <script type="module" src="{{ sb }}book.js"></script>
+{%- endif %}

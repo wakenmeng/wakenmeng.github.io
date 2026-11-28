@@ -25,7 +25,10 @@ const DESK = '#c39466';
 // a window narrower than 16:9 (a 16:10 laptop, 4:3) keeps the 16:9 width of desk in view: the camera backs off a little
 const deskFit = (a) => (a >= 1.15 && a < 16 / 9 ? Math.min(1.25, (16 / 9) / a) : 1);
 const H = createHarness({ ground: DESK, view: { pitch: 50, dist: 84 * deskFit(innerWidth / Math.max(1, innerHeight)), target: [0, 1.5, -11], closer: 2.1 }, bounds: { x0: -62, x1: 62, z0: -62, z1: 30 },
-  light: { leak: '#99582c', key: '#ffe2bc' }, lens: { focusBand: 0.64, ramp: 0.3, maxBlur: 12, nearGain: 1.2, haze: '#c99a64' }, focus: [0, 0, -12], subject: [11.5, -11],   // a wide sharp band: the page carries text
+  // the cost per frame, tuned down from the template's defaults: fewer soft-shadow and lens-blur samples, 2x MSAA, a
+  // 2048 shadow map, at most 1.5 device pixels per CSS pixel (the lens blur hides the rest)
+  prCap: 1.5, light: { leak: '#99582c', key: '#ffe2bc', mapSize: 2048, blockerSamples: 8, filterSamples: 12 },
+  lens: { focusBand: 0.64, ramp: 0.3, maxBlur: 12, nearGain: 1.2, haze: '#c99a64', taps: 24, msaa: 2 }, focus: [0, 0, -12], subject: [11.5, -11],   // a wide sharp band: the page carries text
   // the hero walks (fun.js): W A S D or a click on the meadow; the view stays on the book while he does
   dayGlow: 0, play: true, walkKeys: { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, holdCamera: true, walkArea: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.2 } });
 const K = makeKit(H, 21);
@@ -390,7 +393,31 @@ function fit() {
 }
 H.start();
 addEventListener('resize', fit); fit();
+
+// ---- keep it smooth and cool: 30 fps when nobody is touching it, paused off screen, and a step down in resolution
+// on a machine that cannot hold the frame rate (measured here, in this browser, not guessed) ----------------------
+{
+  const PR = [1.5, 1.25, 1.0];
+  let step = 0, lastInput = performance.now(), capped = false, slow = 0, win = { t0: performance.now() + 3000, n: 0, capped: false };
+  const setCap = (c) => { if (c !== capped) { capped = c; H.setMaxFps(c ? 30 : 0); win = { t0: performance.now(), n: 0, capped: c }; } };
+  const poke = () => { lastInput = performance.now(); setCap(false); };
+  for (const t of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(t, poke, { passive: true });
+  H.onFrame = (now) => {
+    if (now - lastInput > 4000) setCap(true);                                       // idle: half the frames
+    if (now < win.t0) return;                                                        // the first seconds: the build settles
+    win.n++;
+    const el = now - win.t0;
+    if (el < 1500) return;
+    const fps = win.n / el * 1000, want = win.capped ? 30 : 60;                      // a 120 Hz screen still only needs 60
+    slow = fps < want * 0.8 ? slow + 1 : 0;
+    if (slow >= 2 && step < PR.length - 1) { step++; H.setPixelRatio(PR[step]); slow = 0; console.info(`storybook: dropping frames (${fps.toFixed(0)} fps), rendering at ${PR[step]}x`); }
+    win = { t0: now, n: 0, capped: win.capped };
+  };
+  // off screen (a phone scrolled down to the contents): stop drawing; a hidden tab stops by itself
+  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => H.pause(!e.isIntersecting)).observe(canvas);
+  window.__storybook = { ...(window.__storybook || {}), quality: () => ({ pixelRatio: PR[step], fpsCap: capped ? 30 : 'none' }) };
+}
 performance.mark('sb:started');
 body.classList.add('book-live');   // the HTML contents step out of sight, the loading note goes (storybook.css)
-window.__storybook = { cache: printCache && printCache.stats(), fun };
+window.__storybook = { ...(window.__storybook || {}), cache: printCache && printCache.stats(), fun };
 printCache?.finish();   // idle time: keep this visit's fresh prints for the next one

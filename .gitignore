@@ -4,3 +4,5 @@ _site
 .jekyll-metadata
 vendor
 .claude/
+node_modules/
+assets/storybook/dist/

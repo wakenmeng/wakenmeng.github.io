@@ -1,0 +1,327 @@
+// Waken Dev storybook: the easter eggs on the home page's pop-up book.
+// Click the meadow and the diver walks there; click him and he waves; butterflies take off when he comes near and one
+// lands on his goggles; click a house and he walks in (the door swings on its hinge, the house shuffles, he comes out
+// with the chapter's ticket); click the pond and a paper fish jumps; poke the rubber duck; press W A S D and the giant
+// keycaps press down while he walks; the sticky notes on the desk flip up to show the chapter they are about.
+// Paper rules throughout: things turn on creases, flip and rise from below the page; nothing scales or fades in.
+import * as P2 from 'papercraft/lib/paperkit-2d.js';
+import { makeCard, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
+import { cuts } from 'papercraft/lib/paper-life.js';
+
+const INK = '#3b2a1e', RED = '#c84a35', CREAM = '#fbf3e0';
+const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+// a damped spring (sub-stepped): ~10 % overshoot, still in ~0.6 s; s = { x, v }
+const spring = (s, to, dt, k = 170, c = 16) => { const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n; for (let i = 0; i < n; i++) { s.v += (k * (to - s.x) - c * s.v) * h; s.x += s.v * h; } return s.x; };
+
+const HI = ["Hi, I'm Waken!", 'close(ch) only once.', 'It works on my desk.', 'Idempotency keys, always.', 'p99 < 20 ms. Promise.', 'Every ledger balances.'];
+const QUACK = ['squeak!', 'squeak?', 'SQUEAK', 'squeak…', 'Have you tried explaining it to me?'];
+
+export function setupFun(H, o) {
+  const THREE = H.THREE, scene = H.scene, cam = H.camera, PC = () => window.__papercraft;
+  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers } = o;
+  const hero = heroHandle.group, heroNode = heroHandle.pivot.children[0];
+  const TOP = (heroNode.userData.top || 2.75) * heroNode.scale.x;
+  const targets = [];
+  const tag = (obj, fun) => { obj.userData.fun = fun; targets.push(obj); };
+  const untag = (obj) => { const i = targets.indexOf(obj); if (i >= 0) targets.splice(i, 1); };
+  let time = 0;
+  const timers = [];
+  const after = (sec, fn) => timers.push([time + sec, fn]);
+  const yawTo = (p) => Math.atan2(cam.position.x - p.x, cam.position.z - p.z);
+  const canvasTex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = H.renderer.capabilities.getMaxAnisotropy(); return t; };
+
+  // ---- walking where you click ------------------------------------------------------------------------------------
+  const inWalk = (x, z) => x > walkRect.x0 && x < walkRect.x1 && z > walkRect.z0 && z < walkRect.z1;
+  const inPond = (x, z, k = 1) => ((x - pond.x) / (pond.rx * k)) ** 2 + ((z - pond.z) / (pond.rz * k)) ** 2 < 1;
+  H.walk.block((x, z) => inPond(x, z, 1.08));
+  let goal = null, arrive = null, lastD = 1e9, stuckT = 0, busy = false;
+  // the click mark: a hand-inked dashed ring with a small cross, printed flat on the page (paper-ui: the one fade allowed)
+  const mark = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.strokeStyle = INK; g.lineCap = 'round';
+    for (let i = 0; i < 9; i++) { const a0 = i / 9 * Math.PI * 2 + 0.1, a1 = a0 + Math.PI * 2 / 9 * 0.6; g.lineWidth = 10 + (i % 3) * 3; g.beginPath(); g.arc(128, 128, 96 + (i % 2) * 5, a0, a1); g.stroke(); }
+    g.lineWidth = 11; g.beginPath(); g.moveTo(108, 108); g.lineTo(148, 148); g.stroke(); g.lineWidth = 8; g.beginPath(); g.moveTo(148, 108); g.lineTo(108, 148); g.stroke();
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9), new THREE.MeshBasicMaterial({ map: canvasTex(c), transparent: true, opacity: 0, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.025; m.renderOrder = 2; scene.add(m);
+    return { m, on: false };
+  })();
+  function walkTo(x, z, then = null) {
+    if (busy) return;
+    goal = { x, z }; arrive = then; lastD = 1e9; stuckT = 0;
+    mark.m.position.set(x, 0.025, z); mark.m.rotation.z = Math.random() * 6.28; mark.on = true;
+  }
+  const stop = () => { goal = null; arrive = null; mark.on = false; PC()?.steer(null); };
+
+  // ---- paper speech bubbles: a card on a hinge above someone, rising from flat and folding back down ----------------
+  const bubbles = [];
+  function bubble(text, anchor, { link = null, ms = 2600 } = {}) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), F = 46, pad = 28, maxW = 520;
+    g.font = `600 ${F}px "Fredoka", sans-serif`;
+    const words = text.split(' '), lines = [''];
+    for (const w of words) { const t = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (g.measureText(t).width > maxW && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = t; }
+    const tw = Math.max(...lines.map((l) => g.measureText(l).width)), W = Math.ceil(tw + pad * 2), Hb = Math.ceil(lines.length * F * 1.18 + pad * 1.5), tail = 30;
+    c.width = W + 12; c.height = Hb + tail + 12;
+    g.translate(6, 6); g.lineJoin = 'round';
+    g.fillStyle = 'rgba(60,32,14,0.25)'; g.beginPath(); g.roundRect(5, 7, W, Hb, 22); g.fill();
+    const shape = () => { g.beginPath(); g.roundRect(0, 0, W, Hb, 22); g.moveTo(W * 0.3, Hb - 2); g.lineTo(W * 0.24, Hb + tail); g.lineTo(W * 0.44, Hb - 2); };
+    g.fillStyle = CREAM; shape(); g.fill(); g.strokeStyle = INK; g.lineWidth = 5; shape(); g.stroke();
+    g.fillStyle = CREAM; g.fillRect(W * 0.3 + 3, Hb - 6, W * 0.14 - 6, 8);
+    g.font = `600 ${F}px "Fredoka", sans-serif`; g.fillStyle = link ? RED : INK; g.textBaseline = 'top';
+    lines.forEach((l, i) => g.fillText(l, pad, pad * 0.75 + i * F * 1.18));
+    if (link) { g.fillRect(pad, pad * 0.75 + lines.length * F * 1.18 - 6, tw, 4); }
+    const S = 1 / 78, geo = new THREE.PlaneGeometry(c.width * S, c.height * S); geo.translate(-c.width * S * 0.27, c.height * S / 2, 0);
+    const mat = paperMaterial({ map: canvasTex(c) }); mat.transparent = true; mat.alphaTest = 0.4;
+    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true;
+    const pivot = new THREE.Group(); pivot.add(mesh); scene.add(pivot);
+    const b = { pivot, mesh, anchor, fold: { x: -Math.PI / 2, v: 0 }, until: time + ms / 1000, link };
+    if (link) tag(mesh, { kind: 'bubble', link });
+    bubbles.push(b);
+    return b;
+  }
+  const heroAnchor = () => new THREE.Vector3(hero.position.x + 0.5, hero.position.y + TOP + 0.35, hero.position.z);
+  let hiN = 0;
+  function heroHi() {
+    if (busy || !hero.visible) return;
+    stop(); H.face(yawTo(hero.position)); heroNode.userData.wave?.(1900);
+    for (const b of bubbles) if (b.anchor === heroAnchor) b.until = time;   // one bubble at a time
+    bubble(HI[hiN++ % HI.length], heroAnchor, { ms: 2400 });
+  }
+
+  // ---- butterflies that notice him: take off, circle him, one lands on his goggles, then back to the flowers -------
+  const wingGeo = (mirror) => { const g = new THREE.ShapeGeometry(new THREE.Shape(cuts.wing().map(([x, y]) => new THREE.Vector2(mirror ? -x : x, y)))); g.rotateX(-Math.PI / 2); return g; };
+  const flies = flowers.slice(0, 2).map(([hx, hz], i) => {
+    const g = new THREE.Group(), mat = paperMaterial({ color: ['#f0bf45', '#ef8a6a'][i], side: THREE.DoubleSide });
+    const a = new THREE.Mesh(wingGeo(false), mat), b = new THREE.Mesh(wingGeo(true), mat);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.6), paperMaterial({ color: INK }));
+    a.castShadow = b.castShadow = true; g.add(a, b, body); g.scale.setScalar(0.6); scene.add(g);
+    return { g, a, b, home: [hx, hz], ph: i * 2.3, mode: 'rest', t0: 0, from: new THREE.Vector3(), cool: 0, prev: new THREE.Vector3(), lander: false };
+  });
+  const restAt = (f, t) => new THREE.Vector3(f.home[0] + 0.5 * Math.sin(t * 0.7 + f.ph), 1.0 + 0.25 * Math.sin(t * 1.9 + f.ph), f.home[1] + 0.4 * Math.cos(t * 0.55 + f.ph));
+  const headTop = () => new THREE.Vector3(hero.position.x, hero.position.y + TOP + 0.12, hero.position.z);
+  function updateFlies(dt) {
+    for (const f of flies) {
+      f.cool -= dt;
+      const p = new THREE.Vector3(), e = time - f.t0;
+      let flap = 0.25 + 0.95 * Math.abs(Math.sin(time * 10 + f.ph));
+      const near = hero.visible && Math.hypot(hero.position.x - f.home[0], hero.position.z - f.home[1]) < 2.8;
+      if (f.mode === 'rest' && near && f.cool <= 0) {
+        f.mode = 'startle'; f.t0 = time; f.from.copy(f.g.position);
+        f.lander = !flies.some((q) => q !== f && (q.lander && q.mode !== 'rest'));
+      }
+      if (f.mode === 'rest') p.copy(restAt(f, time));
+      else if (f.mode === 'startle') {
+        const ang = f.ph + e * 4.2, orbit = new THREE.Vector3(hero.position.x + Math.cos(ang) * 1.7, 2.6 + 0.5 * Math.sin(e * 6), hero.position.z + Math.sin(ang) * 1.7);
+        p.lerpVectors(f.from, orbit, ease(e / 0.5)); flap = 0.3 + 1.1 * Math.abs(Math.sin(time * 15 + f.ph));
+        if (e > 1.5) { f.mode = f.lander ? 'land' : 'back'; f.t0 = time; f.from.copy(f.g.position); }
+      } else if (f.mode === 'land') {
+        const s = ease(e / 0.9); p.lerpVectors(f.from, headTop(), s); p.y += Math.sin(Math.PI * s) * 0.6;
+        if (e > 0.9) { f.mode = 'perch'; f.t0 = time; }
+      } else if (f.mode === 'perch') {
+        p.copy(headTop()); flap = 0.12 + 0.55 * Math.max(0, Math.sin(time * 2.6)) ** 4;
+        if (e > 5 || !hero.visible) { f.mode = 'back'; f.t0 = time; f.from.copy(f.g.position); }
+      } else if (f.mode === 'back') {
+        const s = ease(e / 1.6), to = restAt(f, time); p.lerpVectors(f.from, to, s); p.y += Math.sin(Math.PI * s) * 1.2;
+        if (e > 1.6) { f.mode = 'rest'; f.cool = 6; f.lander = false; }
+      }
+      const vx = p.x - f.prev.x, vz = p.z - f.prev.z;
+      if (f.mode === 'perch') f.g.rotation.y += (yawTo(p) - f.g.rotation.y) * 0.05;
+      else if (Math.hypot(vx, vz) > 1e-4) f.g.rotation.y = Math.atan2(vx, vz);
+      f.prev.copy(p); f.g.position.copy(p);
+      f.a.rotation.z = flap; f.b.rotation.z = -flap;
+    }
+  }
+
+  // ---- houses: the door is a card on a hinge in front of a dark doorway; he walks in, the house shuffles ----------
+  const arch = (w, h) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(w, 0); s.lineTo(w, h - w / 2); s.absarc(w / 2, h - w / 2, w / 2, 0, Math.PI, false); s.lineTo(0, 0); return new THREE.ShapeGeometry(s, 16); };
+  houses.forEach((hs, i) => {
+    tag(hs.handle.group, { kind: 'house', i });
+    if (hs.visit) return;   // a landmark without a door (a tower, a mast): he walks up to it and looks
+    const front = hs.node.userData.parts.front, dw = hs.w * 0.19, dh = hs.wallH * 0.46, y0 = hs.wallH * 0.08;
+    const hole = new THREE.Mesh(arch(dw, dh), paperMaterial({ color: '#2a1810' })); hole.position.set(-dw / 2, y0, 0.07); front.add(hole);
+    const hinge = new THREE.Group(); hinge.position.set(-dw / 2, y0, 0.11); front.add(hinge);
+    const leaf = new THREE.Mesh(arch(dw, dh), paperMaterial({ color: hs.door, side: THREE.DoubleSide })); leaf.castShadow = true; hinge.add(leaf);
+    const knob = new THREE.Mesh(new THREE.CircleGeometry(dw * 0.07, 12), paperMaterial({ color: '#f0bf45' })); knob.position.set(dw * 0.8, dh * 0.42, 0.02); leaf.add(knob);
+    Object.assign(hs, { hinge, door: { x: 0, v: 0 }, open: 0, wobbleT: null });
+    // his walk: the footprint behind the front wall is solid (a round solid would keep him from the door)
+    const c = Math.cos(hs.yaw), s = Math.sin(hs.yaw);
+    H.walk.block((x, z) => { const dx = x - hs.x, dz = z - hs.z, u = c * dx - s * dz, v = s * dx + c * dz; return Math.abs(u) < hs.w / 2 + 0.25 && v < 0.3 && v > -hs.d - 0.3; });
+  });
+  let inside = null;
+  function enterHouse(i) {
+    if (busy || !hero.visible) return;
+    const hs = houses[i], s = Math.sin(hs.yaw), c = Math.cos(hs.yaw);
+    const ticket = () => { if (hs.link) bubble(`Chapter ${hs.link.n} · ${hs.link.title} ▸`, heroAnchor, { link: hs.link.url, ms: 7000 }); };
+    if (hs.visit) {   // no door: walk up, look up at it, turn back with the chapter's ticket
+      walkTo(hs.x + s * hs.visit, hs.z + c * hs.visit, () => { busy = true; H.face(hs.yaw + Math.PI); after(1.1, () => { H.face(hs.yaw); }); after(1.5, () => { busy = false; ticket(); }); });
+      return;
+    }
+    walkTo(hs.x + s * 1.25, hs.z + c * 1.25, () => {
+      busy = true; inside = hs; H.face(hs.yaw + Math.PI);
+      after(0.35, () => { hs.open = 1; });
+      after(0.85, () => { hero.visible = false; });
+      after(1.05, () => { hs.open = 0; });
+      after(1.25, () => { hs.wobbleT = time; });
+      after(2.75, () => { hs.open = 1; });
+      after(2.95, () => { hero.visible = true; H.face(hs.yaw); });
+      after(3.45, () => { hs.open = 0; busy = false; inside = null; ticket(); });
+    });
+  }
+  function leaveHouse() {   // a key pressed while he is inside: he comes straight out
+    if (!inside) return;
+    timers.length = 0; inside.open = 0; hero.visible = true; busy = false; inside = null;
+  }
+
+  // ---- the pond: a paper fish leaps out of the printed water (it rises from below the page) and splashes ---------
+  const [fishPts, fishPaint] = P2.drawnPiece((g, ink) => {
+    g.fillStyle = ink('#ef8a3c'); P2.draw2.ell(g, 0, 0.5, 0.9, 0.42); P2.draw2.poly(g, [[-0.7, 0.5], [-1.35, 0.95], [-1.25, 0.5], [-1.35, 0.05]]);
+    g.fillStyle = ink('#f7c25a'); P2.draw2.ell(g, 0.1, 0.38, 0.5, 0.2);
+    g.fillStyle = ink('#d9573f'); P2.draw2.poly(g, [[-0.15, 0.86], [0.3, 1.05], [0.35, 0.85]]);
+    g.fillStyle = ink('#2a1a10', 'print'); P2.draw2.ell(g, 0.58, 0.6, 0.08, 0.09);
+  }, { w: 2.9, h: 1.2, name: 'fish' });
+  const fish = makeCard(fishPts, { paint: fishPaint, paper: H.paper, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 72, back: 'mirror', folds: [], seed: 77 });
+  fish.castShadow = true; fish.visible = false; scene.add(fish);
+  const drops = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10), paperMaterial({ color: '#dff3f2', side: THREE.DoubleSide })); m.visible = false; m.userData.v = new THREE.Vector3(); scene.add(m); return m; });
+  let fishT = null, splashed = 0;
+  function splash(x, z) {
+    let n = 0;
+    for (const d of drops) { if (d.visible || n >= 6) continue; n++; d.visible = true; d.position.set(x + (Math.random() - 0.5) * 0.5, 0.05, z + (Math.random() - 0.5) * 0.3); d.userData.v.set((Math.random() - 0.5) * 3, 3.5 + Math.random() * 2.5, (Math.random() - 0.5) * 1.2); }
+  }
+  function jump() {
+    if (fishT !== null) return;
+    fishT = time; splashed = 0;
+    if (!busy && hero.visible && !goal) H.face(Math.atan2(pond.x - hero.position.x, pond.z - hero.position.z));
+  }
+  function updatePond(dt) {
+    if (fishT !== null) {
+      const s = (time - fishT) / 1.2, L = 2.8, A = 3.6;
+      if (s >= 1) { fish.visible = false; fishT = null; }
+      else {
+        fish.visible = true;
+        fish.position.set(pond.x - L / 2 + L * s, -1.0 + A * Math.sin(Math.PI * s), pond.z + 0.1);
+        fish.rotation.set(0, 0, Math.atan2(A * Math.PI * Math.cos(Math.PI * s), L));
+        if (splashed === 0 && s > 0.09) { splash(pond.x - L / 2 + L * 0.09, pond.z); splashed = 1; }
+        if (splashed === 1 && s > 0.91) { splash(pond.x - L / 2 + L * 0.91, pond.z); splashed = 2; }
+      }
+    }
+    for (const d of drops) {
+      if (!d.visible) continue;
+      d.userData.v.y -= 16 * dt; d.position.addScaledVector(d.userData.v, dt); d.quaternion.copy(cam.quaternion);
+      if (d.position.y < 0) d.visible = false;
+    }
+  }
+
+  // ---- the rubber duck: poke it and it rocks on its base; the fifth poke is a debugging tip ---------------------
+  let duckT = null, quackN = 0;
+  const duckNode = duck.pivot.children[0], duckTop = () => new THREE.Vector3(duck.group.position.x - 5, 8.2, duck.group.position.z + 1);
+  tag(duck.group, { kind: 'duck' });
+  function quack() {
+    duckT = time;
+    for (const b of bubbles) if (b.anchor === duckTop) b.until = time;
+    bubble(QUACK[quackN++ % QUACK.length], duckTop, { ms: quackN % QUACK.length === 0 ? 3600 : 1300 });
+  }
+
+  // ---- W A S D: the giant keycaps press down with the real keys (the harness walks him with the same keys) -------
+  const down = new Set();
+  const KEY = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
+  addEventListener('keydown', (e) => { if (!KEY[e.code] || e.metaKey || e.ctrlKey || e.altKey) return; down.add(KEY[e.code]); stop(); leaveHouse(); closeNotes(); });
+  addEventListener('keyup', (e) => { if (KEY[e.code]) down.delete(KEY[e.code]); });
+  addEventListener('blur', () => down.clear());
+  const caps = Object.entries(keycaps).map(([l, h]) => ({ l, h, s: { x: 0, v: 0 } }));
+
+  // ---- sticky notes: lying on the desk; a click flips one up on its top edge to show the chapter it is about -----
+  const noteFront = (n) => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = n.color; g.fillRect(0, 0, 512, 512); g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(0, 0, 512, 86);
+    g.fillStyle = 'rgba(59,42,30,0.88)'; g.font = '600 74px "Fredoka", sans-serif'; g.textBaseline = 'middle';
+    n.lines.forEach((t, i) => g.fillText(t, 46, 150 + i * 100));
+    return c;
+  };
+  const noteBack = (n) => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = P2.mix(n.color, '#fff8ea', 0.45); g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = 'rgba(59,42,30,0.35)'; g.lineWidth = 3; g.setLineDash([12, 10]); g.strokeRect(22, 22, 468, 468); g.setLineDash([]);
+    g.textBaseline = 'top';
+    if (n.link && n.link.title) {
+      g.fillStyle = RED; g.font = '600 40px "Fredoka", sans-serif'; g.fillText(`CHAPTER ${n.link.n}`, 46, 52);
+      g.fillStyle = INK; g.font = '600 52px "Literata", Georgia, serif';
+      const words = n.link.title.split(' '), lines = [''];
+      for (const w of words) { const t = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w; if (g.measureText(t).width > 420 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = t; }
+      lines.slice(0, 4).forEach((l, i) => g.fillText(l, 46, 118 + i * 66));
+      g.fillStyle = RED; g.font = '600 46px "Fredoka", sans-serif'; g.fillText('read it ▸', 46, 420);
+    }
+    return c;
+  };
+  let openNote = -1;
+  const pads = notes.map((n, i) => {
+    const grp = new THREE.Group(); grp.position.set(n.x, 0.03, n.z); grp.rotation.y = -n.a;
+    const pivot = new THREE.Group(); pivot.position.z = -3.3; grp.add(pivot);
+    const mk = (canvas, up) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 6.6), paperMaterial({ map: canvasTex(canvas) })); m.rotation.x = up ? -Math.PI / 2 : Math.PI / 2; m.position.set(0, up ? 0.004 : -0.004, 3.3); m.castShadow = true; m.receiveShadow = true; pivot.add(m); return m; };
+    mk(noteFront(n), true); mk(noteBack(n), false);
+    scene.add(grp); tag(grp, { kind: 'note', i });
+    return { grp, pivot, s: { x: 0, v: 0 }, n };
+  });
+  function closeNotes() { openNote = -1; }
+  function noteClick(i) {
+    if (openNote === i) { const l = notes[i].link; if (l && l.url) location.href = l.url; else openNote = -1; return; }
+    openNote = i;
+  }
+
+  // ---- the clock --------------------------------------------------------------------------------------------------
+  H.onStep((_, dt) => {
+    time += dt;
+    for (let k = timers.length - 1; k >= 0; k--) if (timers[k][0] <= time) { const fn = timers[k][1]; timers.splice(k, 1); fn(); }
+    if (goal) {
+      const p = hero.position, dx = goal.x - p.x, dz = goal.z - p.z, d = Math.hypot(dx, dz);
+      if (d < 0.3) { const f = arrive; stop(); f && f(); }
+      else { PC()?.steer(dx, dz); stuckT = d > lastD - 0.003 ? stuckT + dt : 0; lastD = d; if (stuckT > 0.45) stop(); }
+    }
+    const mo = mark.m.material; mo.opacity += ((mark.on ? 0.55 : 0) - mo.opacity) * (1 - Math.exp(-dt * (mark.on ? 20 : 3)));
+    for (const b of bubbles) {
+      const open = time < b.until, a = spring(b.fold, open ? -0.32 : -Math.PI / 2, dt, 150, 15);
+      b.pivot.position.copy(b.anchor()); b.pivot.rotation.set(0, yawTo(b.pivot.position), 0); b.mesh.rotation.x = a;
+      if (!open && a < -1.5) { scene.remove(b.pivot); untag(b.mesh); b.dead = true; }
+    }
+    for (let k = bubbles.length - 1; k >= 0; k--) if (bubbles[k].dead) bubbles.splice(k, 1);
+    updateFlies(dt);
+    for (const hs of houses) {
+      if (hs.visit) continue;
+      hs.hinge.rotation.y = -spring(hs.door, hs.open ? 1.85 : 0, dt);
+      if (hs.wobbleT !== null) { const e = time - hs.wobbleT; hs.node.rotation.z = e < 1.4 ? 0.03 * Math.sin(e * 23) * (1 - e / 1.4) : 0; if (e >= 1.4) hs.wobbleT = null; }
+    }
+    updatePond(dt);
+    if (duckT !== null) { const e = time - duckT; duckNode.rotation.z = e < 1.6 ? 0.2 * Math.sin(e * 15) * Math.exp(-e * 2.8) : 0; if (e >= 1.6) duckT = null; }
+    for (const c of caps) c.h.pivot.position.y = spring(c.s, down.has(c.l) ? -1.0 : 0, dt, 400, 26);
+    pads.forEach((p, i) => { p.pivot.rotation.x = -spring(p.s, openNote === i ? 1.85 : 0, dt, 120, 13); });
+  });
+
+  // ---- the pointer: what is under it, and what a click on it does -------------------------------------------------
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), gp = new THREE.Vector3();
+  tag(hero, { kind: 'hero' });
+  function hit(e, canvas) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, cam);
+    for (const h of ray.intersectObjects(targets, true)) {
+      let ob = h.object, hidden = false;
+      while (ob && !ob.userData.fun) { if (ob.visible === false) hidden = true; ob = ob.parent; }
+      if (!ob || hidden || ob.visible === false) continue;
+      return ob.userData.fun;
+    }
+    if (ray.ray.intersectPlane(ground, gp)) {
+      if (inPond(gp.x, gp.z)) return { kind: 'pond' };
+      if (inWalk(gp.x, gp.z)) return { kind: 'walk', x: gp.x, z: gp.z };
+    }
+    return null;
+  }
+  function act(f) {
+    if (f.kind !== 'note') closeNotes();
+    if (f.kind === 'walk') walkTo(f.x, f.z);
+    else if (f.kind === 'hero') heroHi();
+    else if (f.kind === 'house') enterHouse(f.i);
+    else if (f.kind === 'pond') jump();
+    else if (f.kind === 'duck') quack();
+    else if (f.kind === 'note') noteClick(f.i);
+    else if (f.kind === 'bubble' && f.link) location.href = f.link;
+  }
+  return { hit, act, closeNotes };
+}

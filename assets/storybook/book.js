@@ -11,6 +11,7 @@ import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness } from 'papercraft/harness.js';
 import { C, makeKit, shade, rgba, ICONS } from 'papercraft/pieces.js';
 import { openPrintCache } from 'papercraft/print-cache.js';
+import { setupFun } from 'papercraft/fun.js';
 
 performance.mark('sb:module');
 const DATA = JSON.parse(document.getElementById('book-data')?.textContent || '{}');
@@ -22,7 +23,9 @@ performance.mark('sb:cache');
 
 const DESK = '#c39466';
 const H = createHarness({ ground: DESK, view: { pitch: 50, dist: 84, target: [0, 1.5, -11], closer: 2.1 }, bounds: { x0: -62, x1: 62, z0: -62, z1: 30 },
-  light: { leak: '#99582c', key: '#ffe2bc' }, lens: { focusBand: 0.64, ramp: 0.3, maxBlur: 12, nearGain: 1.2, haze: '#c99a64' }, focus: [0, 0, -12], subject: [11.5, -11] });   // a wide sharp band: the page carries text
+  light: { leak: '#99582c', key: '#ffe2bc' }, lens: { focusBand: 0.64, ramp: 0.3, maxBlur: 12, nearGain: 1.2, haze: '#c99a64' }, focus: [0, 0, -12], subject: [11.5, -11],   // a wide sharp band: the page carries text
+  // the hero walks (fun.js): W A S D or a click on the meadow; the view stays on the book while he does
+  play: true, walkKeys: { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }, holdCamera: true, walkArea: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.2 } });
 const K = makeKit(H, 21);
 const { tree, bush, tallGrass, flowers, fence, sign, crate, fernBank, bucketTower, library, bookStack, relayMast, shed, wrench, diver, rnd } = K;
 const D = (g) => { const d = P2.draw2; return { ell: (...a) => d.ell(g, ...a), rect: (...a) => d.rect(g, ...a), poly: (...a) => d.poly(g, ...a) }; };
@@ -31,7 +34,12 @@ performance.mark('sb:harness');
 const BOOK = { x0: -23, x1: 23, z0: -27, z1: 3 }, COVER = 1.4, PIC = { x0: 2.2, x1: 21, z0: -25.2, z1: 0.8 };
 // the printed sheets on the pages: x0, x1, z0 (far), z1 (near) in world units
 const SHEETS = { left: { x0: -22.4, x1: -0.9, z0: -26.6, z1: 2.6 }, caption: { x0: 2.2, x1: 21, z0: 1.0, z1: 2.8 } };
-const NOTES = DATA.notes || [['TODO:', 'p99 < 20ms', '1M ops/s ✓'], ['close(ch)', 'only ONCE!'], ['ship it', 'load test', 'Friday']];
+// the sticky notes on the desk (cards that flip up in fun.js), each about a chapter (DATA.noteLinks, from the layout)
+const NOTES = [
+  { x: -31.6, z: -9, a: -0.12, color: '#f6d76a', lines: ['TODO:', 'p99 < 20ms', '1M ops/s ✓'] },
+  { x: -30.8, z: 0.5, a: 0.1, color: '#f2a7a0', lines: ['close(ch)', 'only ONCE!'] },
+  { x: 30.4, z: -12.4, a: 0.08, color: '#a8d8c8', lines: ['ship it', 'load test', 'Friday'] },
+].map((n, i) => ({ ...n, link: (DATA.noteLinks || [])[i] || null }));
 
 H.printGround(({ g, W, ppu, X, Z, rnd: r }) => {
   // the desk: long planks along x, grain lines, darker seams
@@ -45,17 +53,7 @@ H.printGround(({ g, W, ppu, X, Z, rnd: r }) => {
     }
   }
   const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * ppu, (z1 - z0) * ppu); };
-  // sticky notes and a paper clip on the desk (flat things are printed)
-  const note = (x, z, a, col, lines) => {
-    g.save(); g.translate(X(x), Z(z)); g.rotate(a);
-    g.fillStyle = rgba('#3a1a08', 0.25); g.fillRect(-3.3 * ppu + 0.25 * ppu, -3.3 * ppu + 0.35 * ppu, 6.6 * ppu, 6.6 * ppu);
-    g.fillStyle = col; g.fillRect(-3.3 * ppu, -3.3 * ppu, 6.6 * ppu, 6.6 * ppu);
-    g.fillStyle = rgba('#000', 0.06); g.fillRect(-3.3 * ppu, -3.3 * ppu, 6.6 * ppu, 1.1 * ppu);
-    g.fillStyle = rgba(C.ink, 0.85); g.font = `600 ${0.95 * ppu}px "Fredoka", sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    lines.forEach((t, i) => g.fillText(t, -2.7 * ppu, (-1.4 + i * 1.3) * ppu));
-    g.restore();
-  };
-  note(-31.6, -9, -0.12, '#f6d76a', NOTES[0]); note(-30.8, 0.5, 0.1, '#f2a7a0', NOTES[1]); note(30.4, -12.4, 0.08, '#a8d8c8', NOTES[2]);
+  // a paper clip on the desk (flat things are printed; the sticky notes are cards of their own: fun.js)
   g.strokeStyle = '#9aa3ad'; g.lineWidth = 0.28 * ppu; g.lineCap = 'round';
   g.beginPath(); g.roundRect(X(-28.4), Z(-18), 1.6 * ppu, 4.6 * ppu, 0.8 * ppu); g.stroke(); g.beginPath(); g.roundRect(X(-28.0), Z(-17.4), 0.9 * ppu, 3.2 * ppu, 0.45 * ppu); g.stroke();
   // the book: its shadow on the desk, the red cloth cover, two pages curling into the gutter, the stacked page edges
@@ -98,26 +96,28 @@ H.popup(P2.roughen(P2.shape.radial(rnd, { cx: 0, cy: 7.6, rx: 2.1, ry: 2.1, lobe
   { x: 16.5, z: -24.3, yaw: 0 });
 H.stack(11.6, -22.5, [0, 1, 2].map((k) => ({ pts: P2.roughen(P2.shape.hill(rnd, { w: 18.6 - k * 1.6, h: 5.6 - k * 1.4, bumps: 2 + k }), rnd), paint: hillPaint(shade('#6f9f55', -0.12 + k * 0.12)), d: k * 0.9, dx: (k - 1) * 0.8 })), { yaw: 0 });
 // the featured series' landmark front and centre, a second series' landmark beside it, smaller
+// each returns what fun.js needs to walk the hero in: a house (box fold: a door he can enter) or a landmark he visits
+const houseInfo = (handle, x, z, o) => ({ handle, node: handle.node, x, z, yaw: o.yaw, w: o.w, d: o.d, wallH: o.wallH, door: o.door });
 const LANDMARK = {
-  fern: (x, z, s) => fernBank(x, z, { yaw: 0.12, w: 6.2 * s, d: 4.6 * s, wallH: 3.9 * s, roofH: 2.0 * s }),
-  bucket: (x, z, s) => { bucketTower(x, z, { s: 0.95 * s }); crate(x + 3 * s, z + 1.6, { s: 0.7 * s, mark: 'coin' }); },
-  library: (x, z, s) => { library(x, z, { yaw: 0.12, w: 5.6 * s, d: 4.4 * s, wallH: 4.6 * s, roofH: 2.6 * s }); bookStack(x + 4 * s, z + 1.6, { s: 0.7 * s }); },
-  relay: (x, z, s) => relayMast(x, z, { s: 0.8 * s }),
-  shed: (x, z, s) => { shed(x, z, { yaw: 0.1, w: 3.8 * s, d: 3.2 * s, wallH: 2.6 * s, roofH: 1.7 * s }); wrench(x + 3 * s, z + 1, { s: 0.8 * s }); },
+  fern: (x, z, s) => { const o = { yaw: 0.12, w: 6.2 * s, d: 4.6 * s, wallH: 3.9 * s, roofH: 2.0 * s, door: shade(C.teal, -0.2), solid: 0 }; return houseInfo(fernBank(x, z, o), x, z, o); },
+  bucket: (x, z, s) => { const h = bucketTower(x, z, { s: 0.95 * s }); crate(x + 3 * s, z + 1.6, { s: 0.7 * s, mark: 'coin' }); return { handle: h, x, z, yaw: 0, visit: 2.4 * s }; },
+  library: (x, z, s) => { const o = { yaw: 0.12, w: 5.6 * s, d: 4.4 * s, wallH: 4.6 * s, roofH: 2.6 * s, door: C.tomato, solid: 0 }; const h = library(x, z, o); bookStack(x + 4 * s, z + 1.6, { s: 0.7 * s }); return houseInfo(h, x, z, o); },
+  relay: (x, z, s) => ({ handle: relayMast(x, z, { s: 0.8 * s }), x, z, yaw: 0, visit: 2.0 * s }),
+  shed: (x, z, s) => { const o = { yaw: 0.1, w: 3.8 * s, d: 3.2 * s, wallH: 2.6 * s, roofH: 1.7 * s, door: C.tomato, solid: 0 }; const h = shed(x, z, o); wrench(x + 3 * s, z + 1, { s: 0.8 * s }); return houseInfo(h, x, z, o); },
 };
 const featured = LANDMARK[DATA.featured] ? DATA.featured : 'fern';
 const second = LANDMARK[DATA.second] && DATA.second !== featured ? DATA.second : (featured === 'bucket' ? 'fern' : 'bucket');
-LANDMARK[featured](7.4, -15.6, 1);
-LANDMARK[second](17.6, -15.4, 0.82);
+const PLACES = [{ ...LANDMARK[featured](7.4, -15.6, 1), link: DATA.links?.featured || null }, { ...LANDMARK[second](17.6, -15.4, 0.82), link: DATA.links?.second || null }];
 sign(12.6, -11.4, { fern: 'fern', bucket: 'bucket', library: 'book', relay: 'antenna', shed: 'gear' }[featured]);
 for (const [x, z, s] of [[3.6, -19.8, 0.8], [20.2, -20.4, 0.8], [19.2, -9.8, 0.75], [3.8, -7.2, 0.8]]) tree(x, z, { s });
 bush(14.2, -18.6, { s: 0.7 }); bush(4.8, -11.5, { s: 0.7 }); bush(20.2, -2.5, { s: 0.7 });
 flowers(6.2, -3.2, { s: 0.8 }); flowers(14.8, -7.6, { s: 0.8, col: C.tomato }); flowers(11.4, -21.2, { s: 0.7, col: C.cream });
 tallGrass(15.2, -1.6, { cols: 2, rows: 1, s: 0.8 }); tallGrass(5, -1.2, { cols: 2, rows: 1, s: 0.75 });
 fence(4.6, -12.2, { w: 3.4, yaw: 0.12 });
-diver(10.2, -6.2, { scale: 1.3 });
+const heroHandle = diver(10.2, -6.2, { scale: 1.3 });
 
 // ---- the giant desk things: mug, rubber duck, W A S D keycaps, a cactus, a pencil cup -----------------------------
+let DUCK = null; const KEYCAPS = {};
 const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a = -Math.PI / 2 - Math.PI / n + i / n * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r + r]; }).reverse();
 {
   const glaze = (P) => { const { box } = P; P.gradient(shade(C.cobalt, 0.08), shade(C.cobalt, -0.12), 0); P.layer((gg) => { gg.fillRect(box.x0 - 1, box.y0 + box.h * 0.78, box.w + 2, box.h * 0.08); }, C.sun, { lip: 0.8 }); P.layer((gg) => { for (let i = 0; i < 4; i++) { gg.beginPath(); gg.arc(box.x0 + box.w * (0.2 + (i % 2) * 0.5), box.y0 + box.h * (0.18 + i * 0.15), box.w * 0.16, 0, 7); gg.fill(); } }, C.cream, { lip: 0.8 }); P.innerShade('#1a2a50', { alpha: 0.3, blurPx: 8 }); };
@@ -135,7 +135,7 @@ const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a =
     g.fillStyle = ink('#2a1a10', 'print'); D(g).ell(2.4, 6.3, 0.32, 0.4);
     g.fillStyle = ink('#fff6e0', 'print'); D(g).ell(2.5, 6.45, 0.1, 0.12);
   }, { w: 11.4, h: 8.2, name: 'duck' });
-  H.popup(pts, paint, { x: 31.5, z: -20, cross: true, scale: 0.9, solid: 3.5 });
+  DUCK = H.popup(pts, paint, { x: 33.5, z: -24.5, cross: true, scale: 0.9, solid: 3.5 });
 }
 {
   const keyWall = (col) => (P) => { P.gradient(shade(col, 0.06), shade(col, -0.16), 0); P.felt(0.25); P.innerShade('#4a3420', { alpha: 0.3, blurPx: 6 }); };
@@ -143,7 +143,7 @@ const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a =
     P.draw(() => { g.save(); g.translate((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2); g.scale(1, -1); g.font = `700 ${box.h * 0.48}px "Fredoka", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col === C.tomato ? '#fbf3e0' : C.ink; g.fillText(letter, 0, 0); g.restore(); }); };
   for (const [l, x, z, col] of [['W', 31.8, -4.6, C.tomato], ['A', 27.6, 1.0, '#efe4cc'], ['S', 33.2, 1.2, '#efe4cc'], ['D', 38.8, 1.4, '#efe4cc']]) {
     const s = 5.2, node = prismFold([[-s / 2, 0], [s / 2, 0], [s / 2, -s], [-s / 2, -s]], { h: 2.8, roof: 'flat', paper: H.paper, seed: l.charCodeAt(0), paints: { wall: keyWall(col), roof: keyTop(col, l) }, print: H.cardOpts(x, z) });
-    H.popup(null, null, { node, height: 2.8, x, z: z + s / 2, yaw: 0.08, solid: 2.6 });
+    KEYCAPS[l] = H.popup(null, null, { node, height: 2.8, x, z: z + s / 2, yaw: 0.08, solid: 2.6 });
   }
 }
 { const [pts, paint] = P2.drawnPiece((g, ink) => { g.fillStyle = ink('#c8603e'); D(g).poly([[-2.2, 0], [2.2, 0], [2.7, 3], [-2.7, 3]]); g.fillStyle = ink(shade('#c8603e', 0.15)); D(g).rect(-2.9, 2.8, 5.8, 0.8, 0.2); g.fillStyle = ink('#5f9a55'); D(g).rect(-0.9, 3.4, 1.8, 6, 0.9); D(g).rect(-2.6, 5.4, 1.2, 2.6, 0.6); D(g).rect(-2.6, 5.4, 2.2, 0.9, 0.45); D(g).rect(1.3, 6.6, 1.1, 2.2, 0.55); D(g).rect(0.5, 6.6, 1.9, 0.8, 0.4); g.fillStyle = ink('#ef8aa0'); D(g).ell(0, 9.6, 0.7, 0.5); g.fillStyle = ink('#3f7a46', 'print'); for (let y = 4; y < 9; y += 0.8) D(g).rect(-0.08, y, 0.16, 0.4); }, { w: 6.4, h: 10.4, name: 'cactus' });
@@ -155,7 +155,7 @@ const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a =
 }
 
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 3, wind: [0.9, 0.3] });
-life.flyers({ count: 5, colors: ['#fff6e0', C.sun, C.coral], anchors: [[6.2, -3.2], [14.8, -7.6], [11.4, -21.2]], roam: 1.2 });
+life.flyers({ count: 3, colors: ['#fff6e0', C.sun, C.coral], anchors: [[6.2, -3.2], [14.8, -7.6], [11.4, -21.2]], roam: 1.2 });
 life.reset(H.target);
 H.onStep((t, dt) => life.update(dt, H.target));
 H.onRestart(() => life.reset(H.target));
@@ -285,6 +285,10 @@ redraw();
 document.fonts.addEventListener?.('loadingdone', redraw);
 performance.mark('sb:contents');
 
+// the easter eggs (fun.js): walking, waving, butterflies, doors, the fish, the duck, the keycaps, the notes
+const fun = setupFun(H, { heroHandle, walkRect: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.6 }, pond: { x: 17, z: -4, rx: 2.8, rz: 1.7 },
+  houses: PLACES, duck: DUCK, keycaps: KEYCAPS, notes: NOTES, flowers: [[6.2, -3.2], [14.8, -7.6]] });
+
 // leaves: the HTML contents own the leaf (window.sbContents, inline in the home layout); the print follows it
 addEventListener('sb:leaf', (e) => { state.leaf = e.detail; redraw(); });
 state.leaf = window.sbContents?.leaf ?? 0;
@@ -310,21 +314,24 @@ const onTop = (e) => e.target === canvas;
 document.addEventListener('pointermove', (e) => {
   if (!onTop(e) || e.buttons) return;
   const h = hitAt(e), was = state.hover;
-  if (!same(h, was)) { state.hover = h; canvas.style.cursor = h ? 'pointer' : ''; redraw(); }
+  if (!same(h, was)) { state.hover = h; redraw(); }
+  canvas.style.cursor = h || fun.hit(e, canvas) ? 'pointer' : '';
 }, true);
 document.addEventListener('pointerdown', (e) => {
   if (!onTop(e)) return;
-  const h = hitAt(e);
-  if (h) { pressed = h; e.stopPropagation(); }   // capture phase: the harness's own listener never sees it
+  const h = hitAt(e) || fun.hit(e, canvas);   // a link on a page, else the scene's own things (fun.js)
+  if (h) { pressed = { ...h, sx: e.clientX, sy: e.clientY }; e.stopPropagation(); }   // capture phase: the harness's own listener never sees it
+  else fun.closeNotes();
 }, true);
 document.addEventListener('pointerup', (e) => {
   if (!pressed) return;
-  const h = onTop(e) ? hitAt(e) : null, p = pressed; pressed = null; e.stopPropagation();
-  if (!same(h, p)) return;
+  const p = pressed; pressed = null; e.stopPropagation();
+  if (!onTop(e) || Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 8) return;
   if (p.kind === 'newer') turn(-1); else if (p.kind === 'older') turn(1);
   else if (p.href) location.href = p.href;
+  else fun.act(p);
 }, true);
-canvas.addEventListener('pointerleave', () => { if (state.hover) { state.hover = null; canvas.style.cursor = ''; redraw(); } });
+canvas.addEventListener('pointerleave', () => { canvas.style.cursor = ''; if (state.hover) { state.hover = null; redraw(); } });
 // keyboard: the HTML links keep the focus; the printed page shows where it is
 document.getElementById('book-overlay')?.addEventListener('focusin', (e) => {
   const it = html.items.findIndex((x) => x.a === e.target), ic = html.icons.findIndex((x) => x.a === e.target);

@@ -50,6 +50,9 @@ export const MOODS = {
  * fill the frame turned 90 degrees, for a phone page that may be rotated). Author the view for 16:9: another shape
  * keeps the lens on its short side (view.closer brings a tall frame closer: formats.md). H.frame { w, h, aspect, fovY,
  * wide, tall, lat, mag, printScale } describes it.
+ * walkKeys ({ KeyW: [0, -1], ... }: the keys that walk him; default WASD and the arrows), holdCamera (true: the camera
+ * and the lens stay on the authored overview while he walks: no follow, no sight assist; a page that is a fixed view).
+ * H.face(angle): turn him on the spot (heading, radians; 0 faces +z) while he stands; walking clears it.
  * H.onStep(fn): fn(time, dt) every fixed step (fireflies, flicker, a turning wheel): animate on the harness clock.
  * H.onRestart(fn): fn() on restart(), so seeded extras replay too (paper-life: H.onRestart(() => life.reset(H.target))).
  * The hero is a page-level popup (no parent). Anywhere he stands, on the page or on a deck, he rides whatever is under
@@ -66,7 +69,7 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, walkKeys = null, holdCamera = false } = {}) {
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
   // slow) says which pieces to print smaller (popup res), share (one print, many cards) or cut
@@ -89,7 +92,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   });
   const Q = new URLSearchParams(location.search);
   const flags = { TEST: Q.has('test'), MOOD: Q.get('mood') || mood || 'day', WALK: Q.has('walk') || (play && !Q.has('still') && !Q.has('test')), DIAG: Q.get('diag') };
-  flags.ROAM = flags.WALK || Q.has('roam');            // the camera can go anywhere: every row prints at full quality
+  flags.ROAM = (flags.WALK && !holdCamera) || Q.has('roam');   // the camera can go anywhere: every row prints at full quality
   if (Q.has('capture')) document.getElementById('hint')?.remove();
 
   // ---- renderer, the output frame, camera, paper ------------------------------------------------------------------
@@ -507,7 +510,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // Movement as the source game moves its player: velocity approaches the wanted one at a constant rate (a snappy
     // start, a clean stop), the heading turns smoothly toward the way he goes (rotation only, never a scale), a forward
     // lean on an under-damped spring (he rocks once when he stops), a roll into turns
-    const KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+    const KEYS = walkKeys || { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
     const keys = new Set(), heroPos = new THREE.Vector3(), camOff = new THREE.Vector3(), shadowAt = new THREE.Vector3().copy(target);
     const HERO0 = new THREE.Vector3(), TARGET0 = new THREE.Vector3().copy(target);   // FO: the follow offset for this frame shape
     const SPEED = 1.9 * heroHeight, ACCEL = 28 * heroHeight, TURN = 13, LEAN = 3.5 * Math.PI / 180, LEAN_W = 2 * Math.PI * 3.4, LEAN_Z = 0.75, ROLL = 4 * Math.PI / 180;
@@ -516,6 +519,8 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     let heading = 0, heading0 = 0, yawRate = 0, lean = 0, leanV = 0; const vel = new THREE.Vector3();
     let looking = false;             // a look() review frame holds the camera until restart()
     let steering = null;             // steer(x, z): the wanted direction on the page, as if held on a stick
+    let faceGoal = null;             // face(angle): turn on the spot while standing
+    H.face = (a) => { faceGoal = a; };
     const DIST0 = view.dist;
     if (flags.WALK) {
       // physical keys (e.code: any layout, caps lock or shift), no modifier chords, all released when the page loses
@@ -667,7 +672,8 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       const sp = Math.hypot(vel.x, vel.z);
       // heading: toward the input (or the remaining velocity while coasting), smoothed
       let dh = 0;
-      if (il || sp > 0.05) { const want = il ? Math.atan2(wx, wz) : Math.atan2(vel.x, vel.z); dh = wrapA(want - heading) * (1 - Math.exp(-TURN * dt)); heading = wrapA(heading + dh); }
+      if (il || sp > 0.05) { const want = il ? Math.atan2(wx, wz) : Math.atan2(vel.x, vel.z); dh = wrapA(want - heading) * (1 - Math.exp(-TURN * dt)); heading = wrapA(heading + dh); if (il) faceGoal = null; }
+      else if (faceGoal !== null) { dh = wrapA(faceGoal - heading) * (1 - Math.exp(-9 * dt)); heading = wrapA(heading + dh); }
       yawRate += (dh / Math.max(dt, 1e-4) - yawRate) * (1 - Math.exp(-20 * dt));
       const x0 = heroPos.x, z0 = heroPos.z;
       if (sp > 1e-4) { walk.move(heroPos, vel.x * dt, vel.z * dt); if (vel.x) facing = Math.sign(vel.x); }
@@ -681,7 +687,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       for (let i = 0; i < ln; i++) { leanV += (LEAN_W * LEAN_W * (leanTo - lean) - 2 * LEAN_Z * LEAN_W * leanV) * lh; lean += leanV * lh; }
       H.heroStride?.(walked, gait);
       sync(); pose(dt);
-      if (!moved || looking) return;                          // the authored overview until he first moves; a look() frame holds
+      if (!moved || looking || holdCamera) return;            // the authored overview until he first moves; a look() frame holds; holdCamera: always
       camFollow(dt); updateAssist(dt);
       if (target.distanceTo(shadowAt) > 2) { shadowAt.copy(target); fitShadow(lights, shadowAt); } // keep the shadow map on the view
     }
@@ -708,7 +714,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     function render() {
       const kd = view.dist / 66;
       if (focusAt) post.focus.copy(focusAt);
-      else if (focus && !moved) post.focus.set(...focus);     // the overview's subject (createHarness({ focus }))
+      else if (focus && (!moved || holdCamera)) post.focus.set(...focus);     // the overview's subject (createHarness({ focus }))
       else {
         _fg.set(hero.group.position.x - 3 * kd, 1.8 + hero.group.position.y, hero.group.position.z - 4 * kd);
         if (focusBlend < 1) { const e = focusBlend * focusBlend * (3 - 2 * focusBlend); post.focus.lerpVectors(focusFrom, _fg, e); } else post.focus.copy(_fg);

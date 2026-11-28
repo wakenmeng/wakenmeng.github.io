@@ -185,7 +185,7 @@ export function makeKit(H, seed = 1) {
     }, shade(col, (rows - r) * 0.035 - 0.05), { lip: 0.8, shadow: 0.9 });
     P.innerShade(shade(col, -0.6), { alpha: 0.25, blurPx: 8 });
   };
-  function house(x, z, { w = 5, d = 4, wallH = 3.4, roofH = 2.4, roof = C.tomato, wall = C.wall, shutters = C.teal, door = C.cobalt, emblem = null, columns = false, windows = 2, yaw = 0, chimney = true } = {}) {
+  function house(x, z, { w = 5, d = 4, wallH = 3.4, roofH = 2.4, roof = C.tomato, wall = C.wall, shutters = C.teal, door = C.cobalt, emblem = null, columns = false, windows = 2, yaw = 0, chimney = true , solid = null } = {}) {
     const node = boxFold({ w, d, wallH, roofH, paper: H.paper, seed: Math.floor(rnd() * 1000), print: H.cardOpts(x, z), paints: {
       front: wallPaint({ wall, door, windows, shutters, emblem, columns }), gable: wallPaint({ wall: shade(wall, -0.04), windows: 1, shutters }), roof: roofPaint(roof) } });
     if (chimney) {
@@ -194,7 +194,7 @@ export function makeKit(H, seed = 1) {
       ch.position.set(w * 0.26, -roofH * 0.2, 0); node.userData.ridge.add(ch);
       node.userData.chimneyTop = { object: ch, offset: [0, chH * 1.02, 0] };
     }
-    const h = pop(null, null, { node, height: wallH + roofH, x, z, yaw, solid: Math.max(w, d) * 0.55 });
+    const h = pop(null, null, { node, height: wallH + roofH, x, z, yaw, solid: solid ?? Math.max(w, d) * 0.55 });
     h.node = node; return h;
   }
 
@@ -348,10 +348,19 @@ export function makeKit(H, seed = 1) {
     });
     const legLen = 0.9, stepLen = 1.0, R = stepLen / (2 * legLen);
     const leg = (ph, gait) => { const u = (ph / Math.PI) % 2, A = gait * R; if (u >= 1) return A * (3 - 2 * u); const e = u * u * (3 - 2 * u); return A * (2 * e - 1); };
+    // a cartoon paper-doll gait: the legs and arms swing on their creases, the body bobs twice a stride and rocks from
+    // side to side (a rotation about the feet, never a stretch); wave(ms) raises one arm and waves it for a while
+    let waveUntil = 0;
+    gRoot.userData.wave = (ms = 1800) => { waveUntil = performance.now() + ms; };
+    gRoot.userData.top = 2.75;   // the top of his head, in model units (times the popup scale)
     gRoot.userData.stride = (walked, gait) => {
       const ph = walked / stepLen * Math.PI, l0 = leg(ph, gait), l1 = leg(ph + Math.PI, gait);
-      legs[0].rotation.x = -l0; legs[1].rotation.x = -l1; arms[0].rotation.x = l0 * 0.8; arms[1].rotation.x = l1 * 0.8;
-      body.position.y = Math.abs(Math.sin(ph)) * 0.04 * gait;
+      legs[0].rotation.x = -l0; legs[1].rotation.x = -l1; arms[0].rotation.x = l0 * 0.9; arms[1].rotation.x = l1 * 0.9;
+      body.position.y = Math.abs(Math.sin(ph)) * 0.075 * gait;
+      body.rotation.z = Math.sin(ph) * 0.07 * gait;
+      const w = waveUntil - performance.now();
+      if (w > 0) { const k = Math.min(1, w / 250, (1800 - w) / 200 + 0.2); arms[1].rotation.x = 0; arms[1].rotation.z = 0.12 + (2.35 + 0.3 * Math.sin(performance.now() / 95)) * Math.max(0, k); }
+      else arms[1].rotation.z = 0.12;
     };
     const h = H.popup(null, null, { node: gRoot, height: 2.9, x, z, sway: 0.15, scale });
     H.setHero(h, { stride: gRoot.userData.stride });

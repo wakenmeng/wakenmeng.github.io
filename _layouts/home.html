@@ -12,7 +12,7 @@ body_class: home
 {%- assign second = site.data.series | last -%}
 {%- for p in sb_chapters offset: 1 -%}
   {%- include sb-series.html tags=p.tags -%}
-  {%- if sb_series.key != featured.key -%}{%- assign second = sb_series -%}{%- break -%}{%- endif -%}
+  {%- if sb_series.key != featured.key -%}{%- assign second = sb_series -%}{%- assign second_post = p -%}{%- assign second_n = total | minus: forloop.index -%}{%- break -%}{%- endif -%}
 {%- endfor -%}
 {%- assign per_leaf = 7 -%}
 <script>
@@ -66,7 +66,13 @@ body_class: home
   </a>
 </main>
 <div class="desk-hint" aria-hidden="true">drag to look around · click the desk to fold the book</div>
-<script type="application/json" id="book-data">{"featured": {{ featured.key | jsonify }}, "second": {{ second.key | jsonify }}, "v": {{ site.time | date: '%s' | append: '-1' | jsonify }}}</script>
+{%- comment -%} the sticky notes on the desk are about these chapters (the order of NOTES in book.js) {%- endcomment -%}
+{%- assign note_urls = "/posts/scaling-token-bucket-to-1m-ops/ /posts/why-can-not-close-a-go-channel-twice/ /posts/fern-neobank-backend/" | split: " " -%}
+<script type="application/json" id="book-data">{"featured": {{ featured.key | jsonify }}, "second": {{ second.key | jsonify }}, "v": {{ site.time | date: '%s' | append: '-2' | jsonify }},
+  "links": {"featured": {"n": {{ total }}, "title": {{ latest.title | jsonify }}, "url": {{ latest.url | relative_url | jsonify }}},
+    "second": {% if second_post %}{"n": {{ second_n }}, "title": {{ second_post.title | jsonify }}, "url": {{ second_post.url | relative_url | jsonify }}}{% else %}null{% endif %}},
+  "noteLinks": [{%- for u in note_urls -%}{%- assign np = nil -%}{%- for p in sb_chapters -%}{%- if p.url == u -%}{%- assign np = p -%}{%- assign nn = total | minus: forloop.index0 -%}{%- endif -%}{%- endfor -%}
+    {%- if np %}{"n": {{ nn }}, "title": {{ np.title | jsonify }}, "url": {{ np.url | relative_url | jsonify }}}{% else %}null{% endif %}{% unless forloop.last %}, {% endunless %}{%- endfor -%}]}</script>
 <script>
   // contents leaves: 8 chapters a page, turned with the buttons or the arrow keys (only while the book is on the desk)
   (() => {
@@ -93,7 +99,7 @@ body_class: home
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js" crossorigin>
-{%- assign sb_modules = "book.js harness.js pieces.js print-cache.js lib/paperkit-2d.js lib/paperkit-3d.js lib/paper-life.js lib/paper-motion.js lib/paper-sound.js" | split: " " -%}
+{%- assign sb_modules = "book.js harness.js pieces.js print-cache.js fun.js lib/paperkit-2d.js lib/paperkit-3d.js lib/paper-life.js lib/paper-motion.js lib/paper-sound.js" | split: " " -%}
 {%- for f in sb_modules %}
 <link rel="modulepreload" href="{{ sb }}{{ f }}">
 {%- endfor %}

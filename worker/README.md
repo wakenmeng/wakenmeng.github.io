@@ -7,7 +7,9 @@ desk, or the [/notes/](https://waken.dev/notes/) page); I read it; it goes up on
 - **D1** (`schema.sql`): one `notes` table. Nothing shows before it is approved.
 - **Turnstile**: the invisible "are you a person" check on posting.
 - **Moderation**: each new note sends me a message (Telegram and/or e-mail) with two signed links, *Pin it up* and *Throw
-  it away*. Opening a link changes nothing; the button on the page it opens does. The admin page lists everything waiting.
+  it away*, and an *All notes* link to the admin page. Opening a link changes nothing; the button on the page it opens
+  does. A note's two links only act on that note and never expire. The admin page lists everything, so its link expires
+  after 7 days; every new message carries a fresh one.
 
 Everything here fits the free plans (Workers, D1, Turnstile). Over a free limit, requests fail for the rest of the
 day; nothing is billed.
@@ -71,12 +73,16 @@ npx wrangler login
 
 ## Day to day
 
-- **New notes:** each one arrives as a message with *Pin it up* and *Throw it away* buttons.
-- **Admin page:** lists every waiting note, and every pinned note with a *Throw it away* button. Get its link with:
+- **New notes:** each one arrives as a message with *Pin it up*, *Throw it away* and *All notes* buttons.
+- **Admin page:** lists every waiting note, and every pinned note with a *Throw it away* button. Its link works for 7
+  days. After that, use *All notes* in a newer message, or make a fresh link (it prints how long it lasts):
 
   ```bash
   MOD_SECRET=... npm run admin-url
   ```
+
+- **A leaked link:** set a new `MOD_SECRET` (`npx wrangler secret put MOD_SECRET`). Every old link stops working at once:
+  the admin links and every note's buttons.
 
 - **Worker code changes:** `npm run deploy` (it isn't part of the site's GitHub Actions build).
 - **Logs:** `npx wrangler tail`, or *Workers & Pages → waken-notes → Logs* in the dashboard.

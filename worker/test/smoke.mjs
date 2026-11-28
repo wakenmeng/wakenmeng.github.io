@@ -67,17 +67,32 @@ check(l.notes.some((n) => n.id === a.id && n.body.startsWith('Lovely')) && !l.no
 check(l.mine[a.id] === 'approved' && l.mine[b.id] === 'gone', 'the writer sees pinned / gone', JSON.stringify(l.mine));
 check(!('ip_hash' in l.notes[0]) && !('status' in l.notes[0]), 'the public list carries no hash and no status', Object.keys(l.notes[0]).join(','));
 
+// the admin page: its link carries a signed expiry (7 days); a note's pages never hand out a fresh one
+const now = Math.floor(Date.now() / 1000), soon = now + 3600, past = now - 60;
+const adminUrl = (exp, sig = sign(`admin:${exp}`)) => `${BASE}/api/notes/admin?exp=${exp}&sig=${sig}`;
 r = await fetch(`${BASE}/api/notes/admin?sig=nope`);
 check(r.status === 403, 'the admin page needs its signature', r.status);
 r = await fetch(`${BASE}/api/notes/admin?sig=${sign('admin')}`);
+check(r.status === 403, 'an admin link without an expiry is refused', r.status);
+r = await fetch(adminUrl(soon + 86400 * 30, sign(`admin:${soon}`)));
+check(r.status === 403, 'an admin link with its expiry pushed back is refused', r.status);
+r = await fetch(adminUrl(past));
+check(r.status === 403 && (await r.text()).includes('expired'), 'an expired admin link says so', r.status);
+r = await fetch(adminUrl(soon));
 const admin = await r.text();
-check(r.status === 200 && admin.includes('Third note') && admin.includes('On the board'), 'the admin page lists what is waiting and what is up');
+check(r.status === 200 && admin.includes('Third note') && admin.includes('On the board') && admin.includes('works until'), 'a live admin link lists what is waiting and what is up');
+check(admin.includes(`name="exp" value="${soon}"`), "the admin page's buttons carry its own link back");
+r = await fetch(`${BASE}/api/notes/mod?id=${c.id}&a=approve&sig=${sign(`mod:${c.id}:approve`)}`);
+check(!(await r.text()).includes('/api/notes/admin'), "a note's own page hands out no admin link");
+r = await fetch(`${BASE}/api/notes/mod`, { method: 'POST', body: new URLSearchParams({ id: c.id, a: 'reject', sig: sign(`mod:${c.id}:reject`), exp: String(soon), asig: sign(`admin:${soon}`) }) });
+check(r.status === 200 && (await r.text()).includes(`/api/notes/admin?exp=${soon}`), 'a button on the admin page leads back to it');
+r = await fetch(`${BASE}/api/notes/mod`, { method: 'POST', body: new URLSearchParams({ id: c.id, a: 'reject', sig: sign(`mod:${c.id}:reject`), exp: String(past), asig: sign(`admin:${past}`) }) });
+check(r.status === 200 && !(await r.text()).includes('/api/notes/admin'), '...but not once that link has expired');
 
 r = await fetch(`${BASE}/api/notes`, { method: 'OPTIONS', headers: { origin: ORIGIN, 'access-control-request-method': 'POST' } });
 check(r.status === 204 && r.headers.get('access-control-allow-origin') === ORIGIN, 'the dev site may call it across origins');
 r = await fetch(`${BASE}/api/notes`, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' } });
 check(r.status === 403, '...and another site may not');
 
-await mod(c.id, 'reject');
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

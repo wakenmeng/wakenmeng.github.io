@@ -5,7 +5,8 @@
 //   POST /api/notes                  a new note: { body, name, color, token } -> waits for Waken to read it
 //   GET  /api/notes/mod?id&a&sig     a signed link from the notification: shows the note and one button
 //   POST /api/notes/mod              that button: pin it up (approve) or throw it away (reject)
-//   GET  /api/notes/admin?sig        every note waiting, and the ones on the board, with the same buttons
+//   GET  /api/notes/admin?exp&sig    every note waiting, and the ones on the board, with the same buttons (a link that
+//                                    works for 7 days: each notification carries a fresh one)
 //
 // Nothing a visitor writes is shown before it is approved. Notes are plain text: links are taken out, and the site
 // draws them as text, never as HTML. The visitor's address is never stored, only a keyed hash for the rate limit.
@@ -13,8 +14,8 @@
 // TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, NOTIFY_TO (with a send_email binding named MAIL) for the notification.
 import { EmailMessage } from 'cloudflare:email';
 
-export const COLORS = ['yellow', 'pink', 'mint', 'blue', 'lilac'];
-export const LIMITS = { body: 140, lines: 6, name: 24, perHour: 3, perDay: 10, pendingMax: 300, list: 60 };
+const COLORS = ['yellow', 'pink', 'mint', 'blue', 'lilac'];
+const LIMITS = { body: 140, lines: 6, name: 24, perHour: 3, perDay: 10, pendingMax: 300, list: 60 };
 const LIST_TTL = 60;   // seconds the public list is cached
 
 export default {
@@ -85,7 +86,7 @@ async function create(req, env, ctx, url) {
 
 // plain text, one paragraph or a few short lines: no control or invisible characters, no links, no runs of spaces
 const URLISH = /\b(?:https?:\/\/|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|dev|app|ai|xyz|top|cn|ru|info|biz|me|co|cc|site|online|shop|store|link|ly|gg|tv|to|vip|live|club|win|work|click|pro|page|sh)\b(?:\/\S*)?/gi;
-export function cleanText(input, max, lines) {
+function cleanText(input, max, lines) {
   let s = String(input ?? '').normalize('NFC');
   s = s.replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF\uFFF0-\uFFFF]/g, (c) => (c === '\t' ? ' ' : ''));
   s = s.replace(URLISH, '\u2026');
@@ -116,7 +117,15 @@ async function verifyTurnstile(env, token, ip) {
 // them): it shows the note and a button, and the button POSTs.
 const ACTIONS = { approve: 'Pin it up', reject: 'Throw it away' };
 const modLink = async (env, origin, id, a) => `${origin}/api/notes/mod?id=${id}&a=${a}&sig=${await sign(env, `mod:${id}:${a}`)}`;
-const adminLink = async (env, origin) => `${origin}/api/notes/admin?sig=${await sign(env, 'admin')}`;
+// The note links only ever act on their own note and stay good; the admin link opens everything, so it expires (7 days):
+// its expiry is signed with it. A note's pages never hand out a fresh admin link (an old message would renew it forever).
+const ADMIN_TTL = 7 * 86400;   // seconds
+const adminLink = async (env, origin, exp = Math.floor(Date.now() / 1000) + ADMIN_TTL) => `${origin}/api/notes/admin?exp=${exp}&sig=${await sign(env, `admin:${exp}`)}`;
+async function adminOk(env, exp, sig) {   // 'ok' | 'expired' | 'bad'
+  exp = String(exp ?? '');
+  if (!/^\d{9,11}$/.test(exp) || !(await sigOk(env, `admin:${exp}`, String(sig ?? '')))) return 'bad';
+  return Number(exp) * 1000 < Date.now() ? 'expired' : 'ok';
+}
 
 async function modPage(env, url) {
   const id = url.searchParams.get('id') || '', a = url.searchParams.get('a') || '', sig = url.searchParams.get('sig') || '';
@@ -125,9 +134,10 @@ async function modPage(env, url) {
   if (!n) return page('Gone', '<p>There is no such note.</p>', 404);
   const done = (a === 'approve' && n.status === 'approved') || (a === 'reject' && n.status === 'rejected');
   return page(ACTIONS[a] + '?', `${noteHtml(n)}${done ? `<p class="done">Already ${n.status}.</p>` : await modForm(env, n.id, a)}
-    <p class="small"><a href="${esc(await adminLink(env, url.origin))}">all notes</a></p>`);
+    <p class="small"><a href="/notes/">the board</a></p>`);
 }
-const modForm = async (env, id, a) => `<form method="post" action="/api/notes/mod"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="a" value="${a}"><input type="hidden" name="sig" value="${await sign(env, `mod:${id}:${a}`)}"><button class="${a}">${ACTIONS[a]}</button></form>`;
+// back: the admin page's own { exp, sig }, so its buttons lead back to it (until it expires)
+const modForm = async (env, id, a, back = null) => `<form method="post" action="/api/notes/mod"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="a" value="${a}"><input type="hidden" name="sig" value="${await sign(env, `mod:${id}:${a}`)}">${back ? `<input type="hidden" name="exp" value="${esc(back.exp)}"><input type="hidden" name="asig" value="${esc(back.sig)}">` : ''}<button class="${a}">${ACTIONS[a]}</button></form>`;
 
 async function modAction(req, env, url) {
   const f = await req.formData(), id = String(f.get('id') || ''), a = String(f.get('a') || ''), sig = String(f.get('sig') || '');
@@ -137,17 +147,23 @@ async function modAction(req, env, url) {
   if (!r.meta.changes) return page('Gone', '<p>There is no such note.</p>', 404);
   await caches.default.delete(listKey(url));
   const n = await env.DB.prepare('SELECT * FROM notes WHERE id = ?').bind(id).first();
+  const exp = String(f.get('exp') || ''), asig = String(f.get('asig') || '');
+  const back = (await adminOk(env, exp, asig)) === 'ok' ? `<a href="/api/notes/admin?exp=${esc(exp)}&amp;sig=${esc(asig)}">back to all notes</a> · ` : '';
   return page(a === 'approve' ? 'Pinned up' : 'Thrown away', `${noteHtml(n)}<p class="done">${a === 'approve' ? 'Pinned up. It shows on the board within a minute.' : 'Thrown away. Nobody else will see it.'}</p>
-    <p class="small"><a href="${esc(await adminLink(env, url.origin))}">all notes</a> · <a href="/notes/">the board</a></p>`);
+    <p class="small">${back}<a href="/notes/">the board</a></p>`);
 }
 
 async function adminPage(env, url) {
-  if (!(await sigOk(env, 'admin', url.searchParams.get('sig') || ''))) return page('Not a valid link', '<p>This link is broken or was signed with an old key.</p>', 403);
+  const exp = url.searchParams.get('exp'), sig = url.searchParams.get('sig'), ok = await adminOk(env, exp, sig);
+  if (ok === 'expired') return page('This link has expired', '<p>Links to this page work for 7 days. Use the 📋 All notes button in a newer message, or run <code>npm run admin-url</code> in <code>worker/</code>.</p>', 403);
+  if (ok !== 'ok') return page('Not a valid link', '<p>This link is broken or was signed with an old key.</p>', 403);
+  const back = { exp, sig };
   const { results: waiting } = await env.DB.prepare("SELECT * FROM notes WHERE status = 'pending' ORDER BY created_at ASC LIMIT 100").all();
   const { results: pinned } = await env.DB.prepare("SELECT * FROM notes WHERE status = 'approved' ORDER BY created_at DESC LIMIT 60").all();
-  const row = async (n, acts) => `<li>${noteHtml(n)}<div class="acts">${(await Promise.all(acts.map((a) => modForm(env, n.id, a)))).join('')}</div></li>`;
+  const row = async (n, acts) => `<li>${noteHtml(n)}<div class="acts">${(await Promise.all(acts.map((a) => modForm(env, n.id, a, back)))).join('')}</div></li>`;
   return page('Guest notes', `<h2>Waiting (${waiting.length})</h2>${waiting.length ? `<ul>${(await Promise.all(waiting.map((n) => row(n, ['approve', 'reject'])))).join('')}</ul>` : '<p class="small">Nothing waiting.</p>'}
-    <h2>On the board (${pinned.length})</h2>${pinned.length ? `<ul>${(await Promise.all(pinned.map((n) => row(n, ['reject'])))).join('')}</ul>` : '<p class="small">Nothing pinned yet.</p>'}`);
+    <h2>On the board (${pinned.length})</h2>${pinned.length ? `<ul>${(await Promise.all(pinned.map((n) => row(n, ['reject'])))).join('')}</ul>` : '<p class="small">Nothing pinned yet.</p>'}
+    <p class="small">This link works until ${new Date(Number(exp) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC.</p>`);
 }
 
 const PAPER = { yellow: '#f6d76a', pink: '#f2a7a0', mint: '#a8d8c8', blue: '#b5d3f0', lilac: '#d9c6ee' };
@@ -168,11 +184,12 @@ button.approve{background:#2f9c94;color:#fff;border-color:#24766f}button.reject{
 // ---- the notification: Telegram and/or e-mail, whichever is set up ----------------------------------------------------
 async function notify(env, origin, n) {
   const approve = await modLink(env, origin, n.id, 'approve'), reject = await modLink(env, origin, n.id, 'reject'), all = await adminLink(env, origin);
-  const text = `New note on waken.dev${n.name ? ` from ${n.name}` : ''}:\n\n${n.body}\n\nPin it up: ${approve}\nThrow it away: ${reject}\nAll notes: ${all}`;
+  const text = `New note on waken.dev${n.name ? ` from ${n.name}` : ''}:\n\n${n.body}\n\nPin it up: ${approve}\nThrow it away: ${reject}\nAll notes (link good for 7 days): ${all}`;
   const jobs = [];
   if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
     const msg = { chat_id: env.TELEGRAM_CHAT_ID, text, link_preview_options: { is_disabled: true } };
-    if (origin.startsWith('https://')) msg.reply_markup = { inline_keyboard: [[{ text: '📌 Pin it up', url: approve }, { text: '🗑 Throw away', url: reject }]] };
+    // two buttons for this note, and a row below for the admin page (every note waiting, and the ones on the board)
+    if (origin.startsWith('https://')) msg.reply_markup = { inline_keyboard: [[{ text: '📌 Pin it up', url: approve }, { text: '🗑 Throw away', url: reject }], [{ text: '📋 All notes', url: all }]] };
     jobs.push(fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) })
       .then(async (r) => { if (!r.ok) throw new Error(`telegram ${r.status}: ${await r.text()}`); }));
   }

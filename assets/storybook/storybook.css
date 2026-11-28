@@ -84,8 +84,10 @@ a:hover { color: var(--accent); }
 .prose h2::before { content: ''; position: absolute; left: -26px; top: .28em; width: 12px; height: 18px; background: var(--c, var(--accent)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
 .prose h3 { font-size: 22px; font-weight: 600; }
 .prose h4 { font-size: 18px; font-weight: 600; }
+.prose h3 + .when { margin: -.3em 0 .8em; font: italic 400 15.5px/1.45 var(--body); color: var(--ink-2); }   /* a role and its dates, under an employer or a school */
 .prose .anchor { margin-left: 8px; font-size: .7em; color: var(--ink-2); opacity: 0; text-decoration: none; }
 .prose :is(h2, h3, h4):hover .anchor { opacity: .6; }
+.prose ul, .prose ol { padding-left: 1.4em; }
 .prose li { margin: .25em 0; }
 .prose li::marker { color: var(--c, var(--accent)); font-family: var(--display); }
 .prose strong { font-weight: 600; }

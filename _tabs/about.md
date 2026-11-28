@@ -7,9 +7,9 @@ title: About
 
 My name is Weikang Meng. My friends call me Waken.
 
-I'm a backend engineer with more than ten years of experience, most of it building backends for AI products. My main line is payments and billing: subscriptions, payouts, double-entry ledgers and reconciliation that adds up every day. Lately I've also spent a lot of time on evals and benchmarks for agents. I work mostly in Python and Go, and I live in the San Francisco Bay Area.
+I'm a backend engineer with more than ten years of experience, mostly building the backends behind consumer and AI products: public APIs, payments and billing, and the infrastructure around LLMs and agents. Payments keep coming back in my work, at Moblin, WebPilot and now ASI X, so I care a lot about ledgers that reconcile and requests that can safely be retried. Lately I've also spent a lot of time on evals for agents. I work mostly in Python and Go, and I live in the San Francisco Bay Area.
 
-I started at Alibaba, co-founded two companies (Moblin and WebPilot), and now work at ASI X on Eazo, a coding-agent platform in the browser. I'm open to backend roles on AI products, especially payments, billing, APIs and evals.
+I started at Alibaba, co-founded two companies (Moblin and WebPilot), and now work at ASI X on Eazo, a coding-agent platform in the browser. I'm open to backend roles on AI products, especially API platforms, payments and AI infrastructure.
 
 This blog is where I write up the things I build and the bugs I learn from.
 
@@ -62,7 +62,7 @@ Co-founder & Senior Engineer · 2017 – 2023
 Core Engineer · 2016 – 2017
 {: .when}
 
-- The only backend engineer, in a team of four, on a paid knowledge-sharing platform on WeChat: feeds, ranking, push, and paid content unlocked with WeChat Pay. It ran on Python (Tornado) and MySQL, scaled out horizontally, and reached 500,000 users in its first month.
+- Built the backend of a paid knowledge-sharing platform on WeChat: feeds, ranking, push, and paid content unlocked with WeChat Pay. It ran on Python (Tornado) and MySQL, scaled out horizontally, and reached 500,000 users in its first month.
 
 ### Alibaba Group (Umeng)
 

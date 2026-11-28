@@ -1,0 +1,31 @@
+---
+layout: storybook
+body_class: leaf
+---
+{%- include sb-chapters.html -%}
+<main id="main" class="desk">
+  <article class="page-sheet">
+    <header class="chapter-head">
+      <a class="back" href="{{ '/' | relative_url }}">‹ Contents</a>
+      <p class="chapter-no">The places in this book, and every tag</p>
+      <h1>Tags</h1>
+    </header>
+    <div class="places">
+      {%- for s in site.data.series -%}
+      {%- assign count = 0 -%}
+      {%- for p in sb_chapters -%}{%- include sb-series.html tags=p.tags -%}{%- if sb_series.key == s.key -%}{%- assign count = count | plus: 1 -%}{%- endif -%}{%- endfor -%}
+      <section class="place" id="{{ s.key }}" style="--c:{{ s.color }}">
+        <div class="badge">{% include sb-icon.html key=s.key %}</div>
+        <div><h2>{{ s.name }}</h2><p>{{ s.topic }} · {{ count }} chapter{% if count != 1 %}s{% endif %}</p>
+        {%- if s.tags.size > 0 %}<p class="via">{% for t in s.tags %}<a href="{{ '/tags/' | relative_url }}{{ t | slugify | url_encode }}/">#{{ t }}</a> {% endfor %}</p>{% endif %}</div>
+      </section>
+      {%- endfor -%}
+    </div>
+    {%- assign tags = site.tags | sort -%}
+    <ul class="tag-cloud">
+      {%- for t in tags -%}
+      <li><a href="{{ '/tags/' | relative_url }}{{ t[0] | slugify | url_encode }}/">{{ t[0] }} <i>{{ t[1] | size }}</i></a></li>
+      {%- endfor -%}
+    </ul>
+  </article>
+</main>

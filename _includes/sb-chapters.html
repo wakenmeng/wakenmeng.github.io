@@ -1,0 +1,2 @@
+{%- comment -%} The book's chapters: published posts with content, newest first (an empty draft file is skipped). {%- endcomment -%}
+{%- assign sb_chapters = site.posts | where_exp: "p", "p.content.size > 1" -%}

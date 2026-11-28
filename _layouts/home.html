@@ -1,0 +1,100 @@
+---
+layout: storybook
+body_class: home
+# The front of the book: a pop-up storybook open on the desk (assets/storybook/book.js). The table of contents is real
+# HTML pinned onto the left page; without WebGL, or in a narrow window, it sits in normal page flow under the scene.
+---
+{%- include sb-chapters.html -%}
+{%- assign total = sb_chapters | size -%}
+{%- assign latest = sb_chapters | first -%}
+{%- include sb-series.html tags=latest.tags -%}
+{%- assign featured = sb_series -%}
+{%- assign second = site.data.series | last -%}
+{%- for p in sb_chapters offset: 1 -%}
+  {%- include sb-series.html tags=p.tags -%}
+  {%- if sb_series.key != featured.key -%}{%- assign second = sb_series -%}{%- break -%}{%- endif -%}
+{%- endfor -%}
+{%- assign per_leaf = 7 -%}
+<script>
+  // A wide window with WebGL opens the book straight away: the HTML contents stay out of sight while it loads (a paper
+  // note says so) and come back if the book fails or is still not up after {{ site.data.storybook.load_timeout | default: 12 }} s (it still takes over when it
+  // arrives). Phones and narrow windows read the HTML contents under the scene.
+  (() => {
+    const wide = innerWidth >= 760 && innerWidth / innerHeight >= 1.15;
+    if (!wide || !window.WebGLRenderingContext || !('noModule' in HTMLScriptElement.prototype)) return;
+    const root = document.documentElement, live = () => document.body.classList.contains('book-live');
+    const giveUp = () => { if (!live()) root.classList.remove('book-loading'); };
+    const ours = (s) => /storybook|three/.test(s || '');
+    root.classList.add('book-loading');
+    setTimeout(giveUp, {{ site.data.storybook.load_timeout | default: 12 }} * 1000);
+    addEventListener('error', (e) => { if (ours(e.filename) || ours(e.target && e.target.src)) giveUp(); }, true);
+    addEventListener('unhandledrejection', giveUp);
+  })();
+</script>
+<div class="book-loader" aria-hidden="true"><span class="flap"></span>Opening the book…</div>
+<div class="stage-spacer" aria-hidden="true"></div>
+<main id="book-overlay" class="book-overlay">
+  <section class="sheet left-sheet" id="left-sheet" aria-labelledby="book-title">
+    <p class="kicker">a pop-up book of backend adventures</p>
+    <h1 class="book-title" id="book-title">{{ site.title | remove: ' Dev' }} <span>Dev</span></h1>
+    <p class="byline">by {{ site.social.name }} · notes on backends, systems &amp; AI infra</p>
+    <div class="contents-head"><span>Contents</span><span class="leaf-no" aria-live="polite"></span></div>
+    <ol class="chapters" reversed>
+      {%- for p in sb_chapters -%}
+      {%- assign n = total | minus: forloop.index0 -%}
+      {%- assign leaf = forloop.index0 | divided_by: per_leaf -%}
+      {%- include sb-series.html tags=p.tags -%}
+      <li data-leaf="{{ leaf }}" style="--c:{{ sb_series.color }}">
+        <span class="no">{{ n }}</span>
+        <a href="{{ p.url | relative_url }}">{{ p.title }}</a>
+        <time datetime="{{ p.date | date_to_xmlschema }}">{{ p.date | date: "%b %-d ’%y" }}</time>
+      </li>
+      {%- endfor -%}
+    </ol>
+    <nav class="leaf-nav" aria-label="Contents pages">
+      <button type="button" data-turn="-1">‹ newer</button>
+      <button type="button" data-turn="1">older ›</button>
+    </nav>
+    <div class="series-row">
+      {%- for s in site.data.series -%}
+      <a href="{{ '/tags/' | relative_url }}#{{ s.key }}" title="{{ s.name }}: {{ s.topic }}">{% include sb-icon.html key=s.key %}</a>
+      {%- endfor -%}
+    </div>
+  </section>
+  <a class="sheet caption-sheet" id="caption-sheet" href="{{ latest.url | relative_url }}">
+    <span class="lbl">Latest</span> Chapter {{ total }} · <em>{{ latest.title }}</em> <span class="go">▸</span>
+  </a>
+</main>
+<div class="desk-hint" aria-hidden="true">drag to look around · click the desk to fold the book</div>
+<script type="application/json" id="book-data">{"featured": {{ featured.key | jsonify }}, "second": {{ second.key | jsonify }}, "v": {{ site.time | date: '%s' | append: '-1' | jsonify }}}</script>
+<script>
+  // contents leaves: 8 chapters a page, turned with the buttons or the arrow keys (only while the book is on the desk)
+  (() => {
+    const items = [...document.querySelectorAll('.chapters li')], n = Math.max(1, Math.ceil(items.length / {{ per_leaf }}));
+    const no = document.querySelector('.leaf-no'), btn = document.querySelectorAll('[data-turn]');
+    const roman = (k) => ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'][k] || String(k + 1);
+    let leaf = 0;
+    const show = (k) => {
+      leaf = Math.max(0, Math.min(n - 1, k));
+      items.forEach((li) => li.classList.toggle('on', +li.dataset.leaf === leaf));
+      no.textContent = `page ${roman(leaf)} of ${roman(n - 1)}`;
+      btn[0].disabled = leaf === 0; btn[1].disabled = leaf === n - 1;
+      dispatchEvent(new CustomEvent('sb:leaf', { detail: leaf }));   // the printed page in the scene follows
+    };
+    window.sbContents = { show: (k) => show(k), get leaf() { return leaf; } };
+    btn.forEach((b) => b.addEventListener('click', () => show(leaf + Number(b.dataset.turn))));
+    addEventListener('keydown', (e) => { if (e.target.closest?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'ArrowRight') show(leaf + 1); if (e.key === 'ArrowLeft') show(leaf - 1); });
+    show(0);
+  })();
+</script>
+{%- assign sb = '/assets/storybook/' | relative_url -%}
+<!-- the import map first: module preloads resolve their imports through it -->
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "{{ '/assets/storybook/' | relative_url }}" } }</script>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js" crossorigin>
+{%- assign sb_modules = "book.js harness.js pieces.js print-cache.js lib/paperkit-2d.js lib/paperkit-3d.js lib/paper-life.js lib/paper-motion.js lib/paper-sound.js" | split: " " -%}
+{%- for f in sb_modules %}
+<link rel="modulepreload" href="{{ sb }}{{ f }}">
+{%- endfor %}
+<script type="module" src="{{ sb }}book.js"></script>

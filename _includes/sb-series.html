@@ -1,0 +1,10 @@
+{%- comment -%} Which series (a place in the book) a post belongs to: the first whose tags it shares, else the last (Tool Shed). {%- endcomment -%}
+{%- assign sb_series = site.data.series | last -%}
+{%- assign sb_found = false -%}
+{%- for s in site.data.series -%}
+  {%- unless sb_found -%}
+    {%- for t in s.tags -%}
+      {%- if include.tags contains t -%}{%- assign sb_series = s -%}{%- assign sb_found = true -%}{%- break -%}{%- endif -%}
+    {%- endfor -%}
+  {%- endunless -%}
+{%- endfor -%}

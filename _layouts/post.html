@@ -1,0 +1,46 @@
+---
+layout: storybook
+body_class: chapter
+# One post = one chapter of the book: a paper page on the desk, its series badge, a bookmark table of contents,
+# code on index cards, the previous and next chapters at the foot.
+---
+{%- include sb-chapters.html -%}
+{%- assign total = sb_chapters | size -%}
+{%- assign n = 0 -%}
+{%- for p in sb_chapters -%}
+  {%- if p.url == page.url -%}
+    {%- assign n = total | minus: forloop.index0 -%}
+    {%- assign i_newer = forloop.index0 | minus: 1 -%}
+    {%- assign i_older = forloop.index0 | plus: 1 -%}
+    {%- if forloop.index0 > 0 -%}{%- assign newer = sb_chapters[i_newer] -%}{%- endif -%}
+    {%- assign older = sb_chapters[i_older] -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- include sb-series.html tags=page.tags -%}
+{%- assign words = content | number_of_words -%}
+{%- assign mins = words | divided_by: 220 | at_least: 1 -%}
+<main id="main" class="desk chapter-wrap" style="--c:{{ sb_series.color }}">
+  <article class="page-sheet chapter-sheet">
+    <header class="chapter-head">
+      <a class="back" href="{{ '/' | relative_url }}">‹ Contents</a>
+      <div class="badge" title="{{ sb_series.name }}: {{ sb_series.topic }}">{% include sb-icon.html key=sb_series.key %}</div>
+      <p class="chapter-no">{% if n > 0 %}Chapter {{ n }} · {% endif %}{{ sb_series.name }}</p>
+      <h1>{{ page.title }}</h1>
+      <p class="meta"><time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: '%B %-d, %Y' }}</time> · {{ mins }} min read</p>
+      {%- if page.tags.size > 0 %}
+      <ul class="tags">{% for t in page.tags %}<li><a href="{{ '/tags/' | relative_url }}{{ t | slugify | url_encode }}/">{{ t }}</a></li>{% endfor %}</ul>
+      {%- endif %}
+    </header>
+    <div class="prose">
+      {{ content }}
+    </div>
+    <footer class="chapter-foot">
+      {%- if older %}<a class="turn older" href="{{ older.url | relative_url }}"><span>‹ Previous chapter</span><b>{{ older.title }}</b></a>{% else %}<span></span>{% endif %}
+      {%- if newer %}<a class="turn newer" href="{{ newer.url | relative_url }}"><span>Next chapter ›</span><b>{{ newer.title }}</b></a>{% endif %}
+    </footer>
+  </article>
+  {%- if page.toc %}
+  <details class="toc" id="toc" open hidden><summary>In this chapter</summary><ol></ol></details>
+  {%- endif %}
+</main>
+<script src="{{ '/assets/storybook/chapter.js' | relative_url }}" defer></script>

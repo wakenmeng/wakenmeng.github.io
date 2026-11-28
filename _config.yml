@@ -78,7 +78,6 @@ assets:
 pwa:
   enabled: false
 
-paginate: 10
 
 # The base URL of your site
 # If you're using a custom domain, make sure to add it to the `url` field

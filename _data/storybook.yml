@@ -1,0 +1,3 @@
+# Storybook home page settings
+# load_timeout: seconds a wide window waits for the 3D book before showing the HTML contents instead
+load_timeout: 12

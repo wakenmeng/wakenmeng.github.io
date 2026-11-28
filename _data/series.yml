@@ -1,0 +1,27 @@
+# Each post series is a place in the storybook. A post belongs to the first series whose tags it shares;
+# anything else lands in the Tool Shed. `key` picks the pop-up landmark (assets/storybook/pieces.js).
+- key: bucket
+  name: Bucket Tower
+  topic: Rate limiters
+  tags: [ratelimit, gcra]
+  color: "#3f7cc4"
+- key: fern
+  name: Fern Bank
+  topic: Fintech backends
+  tags: [fintech]
+  color: "#2f9c94"
+- key: library
+  name: Compaction Library
+  topic: LLMs and agents
+  tags: [llm, agents, compaction, swe-bench]
+  color: "#9a5a9e"
+- key: relay
+  name: Relay Mast
+  topic: Devices and messaging
+  tags: [mqtt, grpc]
+  color: "#d9573f"
+- key: shed
+  name: Tool Shed
+  topic: Tools and tinkering
+  tags: []
+  color: "#d9a43a"

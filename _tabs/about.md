@@ -2,6 +2,7 @@
 # the default layout is 'page'
 icon: fas fa-info-circle
 order: 4
+title: About
 ---
 
 My name is Weikang Meng. My friends call me Waken.

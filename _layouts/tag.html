@@ -1,0 +1,19 @@
+---
+layout: storybook
+body_class: leaf
+---
+<main id="main" class="desk">
+  <article class="page-sheet">
+    <header class="chapter-head">
+      <a class="back" href="{{ '/tags/' | relative_url }}">‹ All tags</a>
+      <p class="chapter-no">Chapters tagged</p>
+      <h1>#{{ page.title }}</h1>
+    </header>
+    <ol class="ledger">
+      {%- for p in page.posts -%}
+      {%- include sb-series.html tags=p.tags -%}
+      <li style="--c:{{ sb_series.color }}"><time datetime="{{ p.date | date_to_xmlschema }}">{{ p.date | date: '%b %-d, %Y' }}</time><a href="{{ p.url | relative_url }}">{{ p.title }}</a><span class="dot" title="{{ sb_series.name }}"></span></li>
+      {%- endfor -%}
+    </ol>
+  </article>
+</main>

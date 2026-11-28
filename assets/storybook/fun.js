@@ -9,6 +9,8 @@
 // And a white bunny, free on the meadow: it hops where it likes, kicks up a happy twist now and then (and when you
 // click it: paper hearts), bounds along beside the hero for a while when he comes near, and sleeps by a bush at night.
 // Pull a carrot from the patch and the bunny comes running to eat it (it nibbles at the carrot tops on its own, too).
+// And guest notes: the cork board behind the book shows the latest notes visitors left (a click opens the board); the
+// mailbox by the pond takes a new one (he walks over, hands it in, the flag goes up until it is pinned up).
 // Paper rules throughout: things turn on creases, flip and rise from below the page; nothing scales or fades in.
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { makeCard, paperMaterial } from 'papercraft/lib/paperkit-3d.js';
@@ -24,7 +26,7 @@ const QUACK = ['squeak!', 'squeak?', 'SQUEAK', 'squeak…', 'Have you tried expl
 
 export function setupFun(H, o) {
   const THREE = H.THREE, scene = H.scene, cam = H.camera, PC = () => window.__papercraft;
-  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers, sun, trees = [], mug, cactus, life, carrots } = o;
+  const { heroHandle, walkRect, pond, houses, duck, keycaps, notes, flowers, sun, trees = [], mug, cactus, life, carrots } = o;   // and board, mailbox (guest notes)
   const hero = heroHandle.group, heroNode = heroHandle.pivot.children[0];
   const TOP = (heroNode.userData.top || 2.75) * heroNode.scale.x;
   const targets = [];
@@ -232,7 +234,7 @@ export function setupFun(H, o) {
   // ---- W A S D: the giant keycaps press down with the real keys (the harness walks him with the same keys) -------
   const down = new Set();
   const KEY = { KeyW: 'W', KeyA: 'A', KeyS: 'S', KeyD: 'D' };
-  addEventListener('keydown', (e) => { if (!KEY[e.code] || e.metaKey || e.ctrlKey || e.altKey) return; down.add(KEY[e.code]); stop(); leaveHouse(); closeNotes(); });
+  addEventListener('keydown', (e) => { if (!KEY[e.code] || e.metaKey || e.ctrlKey || e.altKey || e.target?.closest?.('input, textarea, select, [contenteditable], dialog[open]')) return; down.add(KEY[e.code]); stop(); leaveHouse(); closeNotes(); });
   addEventListener('keyup', (e) => { if (KEY[e.code]) down.delete(KEY[e.code]); });
   addEventListener('blur', () => down.clear());
   const caps = Object.entries(keycaps).map(([l, h]) => ({ l, h, s: { x: 0, v: 0 } }));
@@ -561,6 +563,56 @@ export function setupFun(H, o) {
     }
   }
 
+  // ---- guest notes (notes.js): a click on the cork board opens the board, on the mailbox a fresh note (and he walks
+  // over to it); a note posted from there goes in the mailbox: he hands it in, the envelope slips in, the flag goes up.
+  // The flag stays up while the visitor's note waits to be read; once it is pinned up he says so ---------------------
+  const { board, mailbox } = o, sbNotes = () => window.sbNotes;
+  if (board) tag(board.handle.group, { kind: 'board' });
+  let flag = null, envelope = null, envT = null, mailPending = false;
+  const flagS = { x: Math.PI / 2, v: 0 };
+  let flagWant = (sbNotes()?.state.mine.length || 0) > 0;
+  if (mailbox) {
+    tag(mailbox.handle.group, { kind: 'mailbox' });
+    const [fp, fpaint] = P2.drawnPiece((g, ink) => { const D2 = P2.draw2; g.fillStyle = ink('#4a3426'); D2.rect(g, -0.05, 0, 0.1, 0.92); g.fillStyle = ink('#f0bf45'); D2.rect(g, -0.05, 0.56, 0.48, 0.36, 0.04); }, { w: 1.0, h: 1.0, name: 'mail flag' });
+    flag = makeCard(fp, { paint: fpaint, paper: H.paper, thickness: 0.04, edgeWidth: 0.03, pxPerUnit: 90, back: 'mirror', folds: [], seed: 95 });
+    flag.position.set(-0.66, 2.42, 0.07); flag.castShadow = true; mailbox.handle.pivot.children[0].add(flag);
+    const [ep, epaint] = P2.drawnPiece((g, ink) => { const D2 = P2.draw2; g.fillStyle = ink('#fbf3e0'); D2.rect(g, -0.5, 0, 1.0, 0.66, 0.03);
+      g.fillStyle = ink('#c9b48e', 'print'); D2.poly(g, [[-0.5, 0.66], [0, 0.28], [0.5, 0.66], [0.44, 0.66], [0, 0.34], [-0.44, 0.66]]);
+      g.fillStyle = ink('#c84a35', 'print'); D2.rect(g, 0.24, 0.42, 0.18, 0.16); }, { w: 1.1, h: 0.75, name: 'envelope' });
+    envelope = makeCard(ep, { paint: epaint, paper: H.paper, thickness: 0.03, edgeWidth: 0.03, pxPerUnit: 90, back: 'mirror', folds: [], seed: 96 });
+    envelope.castShadow = true; envelope.visible = false; scene.add(envelope);
+  }
+  const mailFront = () => ({ x: mailbox.x - 2.0, z: mailbox.z - 0.6 });   // beside it, on the path
+  const mailDoor = () => { const yaw = mailbox.handle.group.rotation.y, d = 0.75 * mailbox.scale; return new THREE.Vector3(mailbox.x + Math.cos(yaw) * d, 2.45 * mailbox.scale, mailbox.z - Math.sin(yaw) * d); };
+  function toMailbox(then) {   // he goes over (if he can); whatever happens, `then` runs once
+    let done = false; const go = () => { if (!done) { done = true; H.face(Math.atan2(mailbox.x - hero.position.x, mailbox.z - hero.position.z)); then?.(); } };
+    if (!busy && hero.visible) { const f = mailFront(); walkTo(f.x, f.z, go); after(3.2, go); } else go();
+  }
+  function postIt() {   // the envelope from his hands to the mailbox's door, the flag up
+    if (!envelope) return;
+    envT = time; envelope.userData.from = new THREE.Vector3(hero.position.x + 0.3, hero.position.y + TOP * 0.55, hero.position.z + 0.2);
+    envelope.visible = true; envelope.scale.setScalar(1);
+  }
+  function updateMail(dt) {
+    if (flag) flag.rotation.z = -spring(flagS, flagWant ? 0 : Math.PI / 2, dt, 110, 10);
+    if (envT === null) return;
+    const u = Math.min(1, (time - envT) / 0.75), to = mailDoor(), from = envelope.userData.from;
+    envelope.position.lerpVectors(from, to, ease(u)); envelope.position.y += Math.sin(Math.PI * u) * 1.1;
+    envelope.rotation.set(0, yawTo(envelope.position), Math.sin(u * 9) * 0.2 * (1 - u));
+    if (u > 0.8) envelope.scale.setScalar(Math.max(0.001, 1 - (u - 0.8) / 0.2));   // into the box (the one shrink: a piece leaving)
+    if (u >= 1) { envelope.visible = false; envT = null; flagWant = true; bubble('Posted! ✉', heroAnchor, { ms: 2200 }); }
+  }
+  function openBoard() { sbNotes()?.open('wall'); }
+  function openMailbox() { sbNotes()?.open('write'); if (!busy && hero.visible) toMailbox(null); }
+  addEventListener('sb:notes-closed', (e) => { if (e.detail?.posted && mailbox && !mailPending) { mailPending = true; after(0.35, () => toMailbox(() => after(0.25, () => { mailPending = false; postIt(); }))); } });
+  const onNotes = (d = {}) => {
+    if (envT === null && !mailPending) flagWant = (d.mine || []).length > 0;
+    if (board && (d.pinnedNow || []).length) after(Math.max(0, 3.5 - time), () => { if (busy || !hero.visible) return; H.face(yawTo(hero.position)); heroNode.userData.wave?.(1600);
+      bubble(d.pinnedNow.length > 1 ? 'Your notes are up on the board! ★' : 'Your note is up on the board! ★', heroAnchor, { ms: 4200 }); });
+  };
+  addEventListener('sb:notes', (e) => onNotes(e.detail));
+  if (sbNotes()?.state.loaded) onNotes(sbNotes().state);   // they came in before the scene was up
+
   // ---- the clock --------------------------------------------------------------------------------------------------
   H.onStep((_, dt) => {
     time += dt;
@@ -587,7 +639,7 @@ export function setupFun(H, o) {
     if (duckT !== null) { const e = time - duckT; duckNode.rotation.z = e < 1.6 ? 0.2 * Math.sin(e * 15) * Math.exp(-e * 2.8) : 0; if (e >= 1.6) duckT = null; }
     for (const c of caps) c.h.pivot.position.y = spring(c.s, down.has(c.l) ? -1.0 : 0, dt, 400, 26);
     { const u = Math.min(1, (time - spin.t0) / spin.d); sunNode.rotation.y = spin.from + (spin.to - spin.from) * (1 - (1 - u) ** 3); }
-    updateTrees(dt); updateSteam(dt); updateBunny(dt); updateCarrots(dt);
+    updateTrees(dt); updateSteam(dt); updateBunny(dt); updateCarrots(dt); updateMail(dt);
     if (bloom) bloom.ps.forEach((p, i) => { p.m.rotation.x = spring(p.s, time < bloom.until ? 1.15 : 0.12, dt, 120 - i * 6, 11); });
     pads.forEach((p, i) => { p.pivot.rotation.x = -spring(p.s, openNote === i ? 1.85 : 0, dt, 120, 13); });
   });
@@ -630,6 +682,8 @@ export function setupFun(H, o) {
     else if (f.kind === 'cactus') flower();
     else if (f.kind === 'bunny') pokeBunny();
     else if (f.kind === 'carrot') pull(f.i);
+    else if (f.kind === 'board') openBoard();
+    else if (f.kind === 'mailbox') openMailbox();
     else if (f.kind === 'bubble' && f.link) location.href = f.link;
   }
   // a peek for tests and the console: window.__storybook.fun.debug()

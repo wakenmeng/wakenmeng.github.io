@@ -1,0 +1,17 @@
+{
+  "name": "waken-notes",
+  "private": true,
+  "description": "The guest notes Worker behind waken.dev/api/notes (Cloudflare Workers + D1 + Turnstile)",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "db:init:local": "wrangler d1 execute waken-notes --local --file schema.sql",
+    "db:init": "wrangler d1 execute waken-notes --remote --file schema.sql",
+    "deploy": "wrangler deploy",
+    "test": "node test/smoke.mjs",
+    "admin-url": "node scripts/admin-url.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.164.0"
+  }
+}

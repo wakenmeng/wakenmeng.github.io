@@ -93,6 +93,8 @@ body_class: home
     show(0);
   })();
 </script>
+{%- comment -%} guest notes (notes.js) before the book: the scene's cork board and mailbox open its dialog {%- endcomment -%}
+{%- include sb-notes.html load=true %}
 {%- assign sb = '/assets/storybook/' | relative_url -%}
 {%- if jekyll.environment == 'production' and site.data.storybook.bundle != false %}
 <!-- production: the whole book (three.js included) in one minified module, built in CI by `npm run build:storybook` -->

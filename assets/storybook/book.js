@@ -195,6 +195,87 @@ const roundFoot = (r, n = 14) => Array.from({ length: n }, (_, i) => { const a =
   for (const [col, len, dx] of [[C.sun, 12, -1.4], [C.tomato, 10.5, 0.2], [C.teal, 11.4, 1.6]]) { const [pp, pa] = pencil(col, len); H.popup(pp, pa, { x: -32.5 + dx, z: 10.5, yaw: 0.05 }); }
 }
 
+// ---- guest notes (notes.js): a cork board behind the book with the latest pinned notes, a mailbox in the meadow -----
+// Only on a page that carries the notes (window.sbNotes). The board is printed like any card; the notes on it change
+// between visits, so they are drawn at run time onto a sheet over the cork (never through the print cache). A click on
+// the board opens the board, on the mailbox a fresh note (fun.js).
+let BOARD = null, MAILBOX = null;
+if (window.sbNotes) {
+  const B = { w: 12.6, h: 6.8, leg: 0.8, inset: 0.5 };
+  const [bp, bpaint] = P2.drawnPiece((g, ink) => {
+    const D2 = P2.draw2, r = P2.rng(41);
+    g.fillStyle = ink('#8e5f36'); D2.rect(g, -B.w / 2 + 1.4, 0, 0.6, B.leg + 0.6); D2.rect(g, B.w / 2 - 2.0, 0, 0.6, B.leg + 0.6);   // two legs
+    g.fillStyle = ink('#b07a48'); D2.rect(g, -B.w / 2, B.leg, B.w, B.h, 0.3);                                                       // the frame
+    g.fillStyle = ink('#9a6a3e', 'print'); for (let k = 0; k < 7; k++) D2.rect(g, -B.w / 2 + 0.2 + r() * (B.w - 3), B.leg + (k % 2 ? B.h - 0.32 : 0.14), 1 + r() * 2, 0.05);
+    g.fillStyle = ink('#c79058', 'print'); D2.rect(g, -B.w / 2 + B.inset, B.leg + B.inset, B.w - 2 * B.inset, B.h - 2 * B.inset, 0.12);   // cork
+    for (let k = 0; k < 420; k++) { g.fillStyle = ink(r() < 0.5 ? '#a8723f' : '#dcae78', 'print'); D2.ell(g, -B.w / 2 + B.inset + 0.08 + r() * (B.w - 2 * B.inset - 0.16), B.leg + B.inset + 0.08 + r() * (B.h - 2 * B.inset - 0.16), 0.03 + r() * 0.04, 0.03 + r() * 0.04); }
+  }, { w: B.w + 0.4, h: B.leg + B.h + 0.4, name: 'notice board' });
+  const handle = H.popup(bp, bpaint, { x: 1.5, z: -30.6, yaw: 0 });
+  // it leans back on its legs, toward the eye, as far as it stands up (folded flat, it lies flat like everything else)
+  const card = handle.pivot.children[0]; H.onStep(() => { card.rotation.x = -0.22 * Math.min(1, Math.max(0, handle.p)); });
+  // the notes: a transparent sheet over the cork, 100 px a unit
+  const CW = B.w - 2 * B.inset, CH = B.h - 2 * B.inset, c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = Math.round(CW * 100); c.height = Math.round(CH * 100);
+  const tex = new H.THREE.CanvasTexture(c); tex.colorSpace = H.THREE.SRGBColorSpace; tex.anisotropy = H.renderer.capabilities.getMaxAnisotropy();
+  const mat = paperMaterial({ map: tex }); mat.transparent = true; mat.depthWrite = false; mat.polygonOffset = true; mat.polygonOffsetFactor = -2;
+  const sheet = new H.THREE.Mesh(new H.THREE.PlaneGeometry(CW, CH), mat);
+  sheet.position.set(0, B.leg + B.h / 2, 0.06); sheet.receiveShadow = true; card.add(sheet);
+  const hash = (s) => { let x = 2166136261; for (const ch of String(s)) x = Math.imul(x ^ ch.codePointAt(0), 16777619) >>> 0; return x; };
+  const wrapLines = (text, maxW, maxLines) => {   // by width, at spaces where there are some (and anywhere in CJK)
+    const out = []; let line = '', cut = false;
+    for (const ch of String(text).replace(/\s+/g, ' ')) {
+      if (g.measureText(line + ch).width <= maxW) { line += ch; continue; }
+      if (out.length === maxLines - 1) { cut = true; break; }
+      const sp = line.lastIndexOf(' ');
+      if (sp > 0 && ch !== ' ') { out.push(line.slice(0, sp)); line = line.slice(sp + 1) + ch; } else { out.push(line); line = ch === ' ' ? '' : ch; }
+    }
+    if (cut) { while (line && g.measureText(line + '…').width > maxW) line = line.slice(0, -1); line = line.trimEnd() + '…'; }
+    if (line) out.push(line);
+    return out;
+  };
+  const pin = (x, y) => { const gr = g.createRadialGradient(x - 4, y - 4, 1, x, y, 11); gr.addColorStop(0, '#f6a090'); gr.addColorStop(0.55, '#c84a35'); gr.addColorStop(1, '#7a2414');
+    g.fillStyle = 'rgba(50,26,10,0.45)'; g.beginPath(); g.arc(x + 3, y + 5, 10, 0, 7); g.fill(); g.fillStyle = gr; g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); };
+  const draw = (notes = []) => {
+    g.clearRect(0, 0, c.width, c.height);
+    // the label: a cream strip pinned across the top
+    g.save(); g.translate(c.width / 2, 50); g.rotate(-0.012);
+    g.shadowColor = 'rgba(50,26,10,0.4)'; g.shadowBlur = 10; g.shadowOffsetY = 5; g.fillStyle = '#fbf3e0'; g.fillRect(-250, -40, 500, 80); g.shadowColor = 'transparent';
+    g.fillStyle = '#c84a35'; g.font = '600 50px "Fredoka", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '6px'; g.fillText('GUEST NOTES', 0, 3); g.letterSpacing = '0px';
+    g.restore(); pin(c.width / 2 - 228, 24); pin(c.width / 2 + 228, 22);
+    const list = notes.length ? notes.slice(0, 6) : [{ id: 'be-first', body: 'Be the first to leave a note! The mailbox is in the meadow.', color: 'yellow' }];
+    const S = 205, cols = 3, gx = (c.width - cols * S) / (cols + 1), top = 116, gy = (c.height - top - 2 * S) / 3;
+    list.forEach((n, i) => {
+      const hh = hash(n.id), x = gx + (i % cols) * (S + gx) + S / 2 + ((hh % 17) - 8), y = top + gy + Math.floor(i / cols) * (S + gy) + S / 2 + (((hh >>> 6) % 11) - 5);
+      g.save(); g.translate(x, y); g.rotate((((hh >>> 11) % 100) / 100 - 0.5) * 0.18);
+      g.shadowColor = 'rgba(50,26,10,0.42)'; g.shadowBlur = 12; g.shadowOffsetX = 3; g.shadowOffsetY = 7;
+      g.fillStyle = window.sbNotes.colors[n.color] || window.sbNotes.colors.yellow; g.fillRect(-S / 2, -S / 2, S, S); g.shadowColor = 'transparent';
+      g.fillStyle = 'rgba(60,30,10,0.06)'; g.fillRect(-S / 2, -S / 2, S, 28);
+      g.fillStyle = 'rgba(59,42,30,0.9)'; g.font = '600 25px "Fredoka", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      wrapLines(n.body, S - 30, n.name ? 4 : 5).forEach((l, k) => g.fillText(l, -S / 2 + 15, -S / 2 + 38 + k * 30));
+      if (n.name) { g.font = 'italic 400 20px "Literata", Georgia, serif'; g.fillStyle = 'rgba(90,70,54,0.85)'; g.fillText(wrapLines(`— ${n.name}`, S - 30, 1)[0] || '', -S / 2 + 15, S / 2 - 34); }
+      g.restore(); pin(x, y - S / 2 + 14);
+    });
+    tex.needsUpdate = true;
+  };
+  addEventListener('sb:notes', (e) => draw(e.detail.notes));
+  BOARD = { handle, draw };
+  // the mailbox: side on, by the path where it comes into the meadow; its flag (fun.js) is up while the visitor's own
+  // note waits to be read
+  const [mp, mpaint] = P2.drawnPiece((g2, ink) => {
+    const D2 = P2.draw2;
+    g2.fillStyle = ink('#8e5f36'); D2.rect(g2, -0.17, 0, 0.34, 2.0);                                  // the post
+    g2.fillStyle = ink('#6e4426', 'print'); D2.rect(g2, -0.17, 1.1, 0.34, 0.05); D2.rect(g2, -0.17, 0.45, 0.34, 0.04);
+    g2.fillStyle = ink('#d9573f'); D2.rect(g2, -0.85, 1.85, 1.7, 1.15, 0.52);                        // the box, side on
+    g2.fillStyle = ink('#b8432e', 'print'); D2.rect(g2, -0.85, 1.85, 1.7, 0.24, 0.12);               // its darker foot
+    g2.fillStyle = ink('#ef7a5e', 'print'); D2.rect(g2, -0.6, 2.8, 1.15, 0.07, 0.03);                // a lit edge along the top
+    g2.fillStyle = ink('#7a2a1a', 'print'); D2.rect(g2, 0.6, 1.92, 0.05, 0.98);                       // the door seam
+    g2.fillStyle = ink('#f0bf45', 'print'); D2.ell(g2, 0.72, 2.42, 0.07, 0.07);                       // the latch
+  }, { w: 2.0, h: 3.2, name: 'mailbox' });
+  const MX = 13.2, MZ = -0.7, ms = 1.4;
+  const mh = H.popup(mp, mpaint, { x: MX, z: MZ, yaw: Math.atan2(H.camera.position.x - MX, H.camera.position.z - MZ), scale: ms, solid: 0.5 });
+  MAILBOX = { handle: mh, x: MX, z: MZ, scale: ms };
+}
+
 const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 3, wind: [0.9, 0.3] });
 life.flyers({ count: 16, colors: ['#fff2a0', '#ffd75a'], glow: 2.2, size: 0.08, anchors: [[6, -4], [12, -8], [16, -3], [9, -12], [15, -12], [6, -15]], roam: 1.3, height: [0.3, 1.1], day: 0, night: 1 });   // fireflies, only at night
 life.flyers({ count: 3, colors: ['#fff6e0', C.sun, C.coral], anchors: [[6.2, -3.2], [14.8, -7.6], [11.4, -21.2]], roam: 1.2 });
@@ -330,7 +411,9 @@ performance.mark('sb:contents');
 // the easter eggs (fun.js): walking, waving, butterflies, doors, the fish, the duck, the keycaps, the notes
 const fun = setupFun(H, { heroHandle, walkRect: { x0: 3.0, x1: 20.2, z0: -20.6, z1: 0.6 }, pond: { x: 17, z: -4, rx: 2.8, rz: 1.7 },
   houses: PLACES, duck: DUCK, keycaps: KEYCAPS, notes: NOTES, flowers: [[6.2, -3.2], [14.8, -7.6]],
-  sun: SUN, trees: TREES, mug: MUG, cactus: { handle: CACTUS, top: [-17, 8.4, -31], scale: 0.85 }, life, carrots: { list: CARROTS, patch: PATCH } });
+  sun: SUN, trees: TREES, mug: MUG, cactus: { handle: CACTUS, top: [-17, 8.4, -31], scale: 0.85 }, life, carrots: { list: CARROTS, patch: PATCH },
+  board: BOARD, mailbox: MAILBOX });
+if (BOARD) BOARD.draw(window.sbNotes.state.notes);   // the notes may have come in before the scene was up
 
 // leaves: the HTML contents own the leaf (window.sbContents, inline in the home layout); the print follows it
 addEventListener('sb:leaf', (e) => { state.leaf = e.detail; redraw(); });

@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev` (wrangler dev reads it; it is gitignored).
+# Turnstile's published test secret: every token passes. (2x0000000000000000000000000000000AA always fails.)
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+TURNSTILE_HOSTNAMES=
+ALLOWED_ORIGINS=http://localhost:4000,http://127.0.0.1:4000
+MOD_SECRET=dev-only-secret-change-me-0123456789abcdef

@@ -1,0 +1,12 @@
+# Guest notes: visitors write a sticky note, Waken reads it, then it is pinned on the board (the cork board on the desk,
+# the mailbox in the meadow, and the /notes/ page). The backend is worker/ (a Cloudflare Worker on waken.dev/api/notes):
+# see worker/README.md for the one-time setup.
+#
+# enabled: the production site shows the notes only once this is true: turn it on after the Worker is deployed.
+# (jekyll serve always shows them, against the local Worker: npm --prefix worker run dev)
+enabled: yes
+api: /api/notes
+turnstile_sitekey: "0x4AAAAAAGXnHaJoDDiHaiPv"          # the site key of the Turnstile widget made for waken.dev (it is public)
+# development (jekyll serve): the local Worker, and Turnstile's published test key (every visitor passes)
+dev_api: http://localhost:8787/api/notes
+dev_sitekey: 1x00000000000000000000AA

@@ -572,7 +572,9 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     if (flags.WALK) {
       // physical keys (e.code: any layout, caps lock or shift), no modifier chords, all released when the page loses
       // focus (a key let go in another window never sticks)
-      addEventListener('keydown', (e) => { if (!KEYS[e.code] || e.metaKey || e.ctrlKey || e.altKey) return; keys.add(e.code); e.preventDefault(); });
+      // keys typed into a field (a form, an open dialog) are text, not steps
+      const typing = (e) => !!e.target?.closest?.('input, textarea, select, [contenteditable], dialog[open]');
+      addEventListener('keydown', (e) => { if (!KEYS[e.code] || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return; keys.add(e.code); e.preventDefault(); });
       addEventListener('keyup', (e) => keys.delete(e.code));
       addEventListener('blur', () => keys.clear());
       document.addEventListener('visibilitychange', () => { if (document.hidden) keys.clear(); });

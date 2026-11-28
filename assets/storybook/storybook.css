@@ -231,9 +231,84 @@ a:hover { color: var(--accent); }
 @keyframes flap { from { transform: perspective(60px) rotateX(70deg); } to { transform: perspective(60px) rotateX(0); } }
 @keyframes loader-in { from { opacity: 0; } }   /* only shows if the book takes more than half a second */
 
+/* ---- guest notes (notes.js): the board, the form (the textarea is the sticky note), the dialog over the desk ------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: -1px; padding: 0; border: 0; }
+.gwall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 24px 18px; padding: 12px 4px 8px; }
+.gnote { position: relative; margin: 0; padding: 24px 16px 12px; min-height: 150px; display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(rgb(60 30 10 / .05) 0 15px, transparent 15px), var(--fibre), var(--c); border-radius: 2px 2px 3px 14px / 2px 2px 3px 6px;
+  box-shadow: 0 0 0 1px rgb(74 44 30 / .35), var(--contact), 6px 10px 14px rgb(60 32 14 / .18); transform: rotate(var(--r, 0deg)); }
+.gnote::before { content: ''; position: absolute; left: 50%; top: 5px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%;   /* a pushpin */
+  background: radial-gradient(circle at 35% 32%, #f6a090, var(--accent) 55%, #7a2414); box-shadow: 1px 2px 2px rgb(60 32 14 / .5); }
+.gnote blockquote { margin: 0; font: 500 17px/1.38 var(--display); color: var(--ink); white-space: pre-line; overflow-wrap: anywhere; }
+.gnote figcaption { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font: italic 400 13px/1.2 var(--body); color: var(--ink-2); }
+.gnote .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gnote time { white-space: nowrap; }
+.gnote.waiting { padding-top: 34px; box-shadow: 0 0 0 1px rgb(74 44 30 / .35), var(--contact); }
+.gnote.waiting::before { display: none; }   /* not pinned up yet */
+.gnote .stamp { position: absolute; right: 10px; top: 8px; transform: rotate(4deg); padding: 3px 6px 2px; font: 600 10.5px/1.2 var(--display); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--accent); border: 1.5px solid currentColor; border-radius: 3px; opacity: .85; }
+.gempty { margin: 26px 0; font: italic 400 16px/1.5 var(--body); color: var(--ink-2); text-align: center; }
+.gform { display: grid; gap: 14px; }
+.gpad { position: relative; padding: 20px 18px 12px; background: linear-gradient(rgb(60 30 10 / .05) 0 16px, transparent 16px), var(--fibre), var(--c, #f6d76a); border-radius: 2px 2px 3px 16px / 2px 2px 3px 7px;
+  box-shadow: 0 0 0 1px rgb(74 44 30 / .4), var(--contact), 8px 12px 18px rgb(60 32 14 / .2); }
+.gpad:focus-within { outline: 2px dashed var(--ink); outline-offset: 5px; }
+.gpad textarea { display: block; width: 100%; min-height: 150px; resize: vertical; margin: 0; padding: 0 2px; border: 0; outline: none; background: repeating-linear-gradient(transparent 0 29px, rgb(74 44 30 / .16) 29px 30px);
+  font: 500 19px/30px var(--display); color: var(--ink); }
+.gpad textarea::placeholder { color: rgb(74 44 30 / .5); }
+.gpad-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.gpad-foot input { flex: 1; min-width: 0; padding: 4px 2px; border: 0; border-bottom: 1.5px dashed rgb(74 44 30 / .45); outline: none; background: transparent; font: italic 400 16px/1.3 var(--body); color: var(--ink); }
+.gpad-foot input::placeholder { color: rgb(74 44 30 / .55); }
+.gpad .count { font: 600 13px/1 var(--display); color: var(--ink-2); }
+.gpad .count.low { color: var(--accent); }
+.gcolors { display: flex; align-items: center; gap: 10px; margin: 2px 0 0; padding: 0; border: 0; }
+.gcolors legend { float: left; margin-right: 4px; font: 600 12px/28px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.gswatch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.gswatch label { display: block; width: 28px; height: 28px; border-radius: 3px; background: var(--fibre), var(--c); box-shadow: 0 0 0 1px rgb(74 44 30 / .45), var(--contact); cursor: pointer; transition: transform .15s; }
+.gswatch input:checked + label { transform: translateY(-3px) rotate(-6deg); box-shadow: 0 0 0 2px var(--ink), var(--contact); }
+.gswatch input:focus-visible + label { outline: 2px dashed var(--ink); outline-offset: 4px; }
+.gts:empty { display: none; }
+.gfine { margin: 0; font: italic 400 13.5px/1.45 var(--body); color: var(--ink-2); }
+.gactions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.gpost { padding: 11px 18px 12px; font: 600 16px/1 var(--display); letter-spacing: .03em; color: var(--core); background: var(--fibre), var(--accent); border: 0; border-radius: 4px 5px 4px 6px;
+  box-shadow: var(--cut), var(--contact); cursor: pointer; transition: transform .15s; }
+.gpost:hover { transform: translateY(-1px) rotate(-.6deg); }
+.gpost:disabled { opacity: .6; cursor: progress; transform: none; }
+.glink { padding: 6px 4px; font: 600 15px/1 var(--display); color: var(--link); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.gmsg { margin: 0; font: italic 400 14.5px/1.4 var(--body); color: var(--ink-2); }
+.gmsg.bad { color: var(--accent); }
+.gthanks { display: grid; gap: 16px; justify-items: start; }
+.gthanks .gnote { width: min(100%, 260px); }
+.gthanks p { margin: 0; font: 400 16px/1.5 var(--body); }
+/* the dialog: a paper sheet that swings up off the desk */
+dialog.guestbook { width: min(880px, calc(100vw - 28px)); max-height: min(88vh, 920px); padding: 0; border: 0; color: var(--ink); background: var(--fibre), var(--page);
+  border-radius: 4px 6px 5px 7px; box-shadow: var(--cut), var(--contact), 0 24px 60px rgb(40 20 8 / .45); overflow: hidden; }
+dialog.guestbook[open] { display: flex; flex-direction: column; animation: gb-in .4s cubic-bezier(.3, 1.35, .5, 1); transform-origin: 50% 100%; }
+dialog.guestbook::backdrop { background: rgb(40 22 10 / .42); }
+@keyframes gb-in { from { transform: perspective(1000px) rotateX(-28deg) translateY(36px); opacity: 0; } }
+.guestbook header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 8px 24px; }
+.guestbook h2 { margin: 0; font: 700 26px/1 var(--display); }
+.gclose { width: 38px; height: 38px; font: 500 26px/1 var(--display); color: var(--ink-2); background: none; border: 0; border-radius: 50%; cursor: pointer; }
+.gclose:hover { background: rgb(74 44 30 / .08); color: var(--ink); }
+.gtabs { display: flex; gap: 6px; padding: 4px 24px 0; border-bottom: 1.5px solid rgb(74 44 30 / .25); }
+.gtabs button { margin-bottom: -1.5px; padding: 10px 15px 9px; font: 600 15px/1 var(--display); color: var(--ink-2); background: none; border: 1.5px solid transparent; border-bottom: 0; border-radius: 5px 5px 0 0; cursor: pointer; }
+.gtabs button:hover { color: var(--ink); }
+.gtabs button[aria-selected="true"] { color: var(--ink); background: var(--fibre), var(--page-2); border-color: rgb(74 44 30 / .25); }
+.gpane { display: none; flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 28px; background: var(--fibre), var(--page-2); }
+.guestbook[data-view="wall"] .gpane[data-p="wall"], .guestbook[data-view="write"] .gpane[data-p="write"] { display: block; }
+.guestbook .gwrite { max-width: 540px; margin: 0 auto; }
+/* the /notes/ page */
+.notes-intro { margin: 0 0 26px; font-size: 17px; color: var(--ink-2); }
+.notes-page .gwrite { max-width: 540px; margin: 0 auto 44px; }
+.notes-page #notes-board { padding-top: 26px; border-top: 1.5px dashed rgb(74 44 30 / .3); }
+
 @media (max-width: 640px) {
-  .ribbons { right: 10px; gap: 5px; }
-  .rib { width: 70px; font-size: 12.5px; padding: 14px 0 20px; }
+  .ribbons { right: 10px; gap: 4px; }
+  .rib { width: 64px; font-size: 12.5px; padding: 14px 0 20px; }
+  .gwall-grid { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
+  .gnote { min-height: 120px; padding: 22px 11px 10px; }
+  .gnote blockquote { font-size: 15px; }
+  .gnote figcaption { flex-direction: column; gap: 2px; }
+  .gpane { padding: 16px 14px 22px; }
   .rib:hover, .rib[aria-current] { padding-top: 22px; }
   .desk { padding: 80px 10px 30px; }
   .badge { width: 60px; height: 60px; }

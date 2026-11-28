@@ -1,0 +1,23 @@
+# The guest notes Worker: waken.dev/api/notes* (see README.md for the one-time setup)
+name = "waken-notes"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "waken.dev/api/notes*", zone_name = "waken.dev" }]
+
+[vars]
+ALLOWED_ORIGINS = "https://waken.dev"
+TURNSTILE_HOSTNAMES = "waken.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "waken-notes"
+database_id = "741c9b5c-d752-410e-8c6b-751591b02fac"   # replace with the id `npx wrangler d1 create waken-notes` prints
+
+[observability]
+enabled = true
+
+# Optional: an e-mail for each new note. Needs Email Routing on waken.dev with your address verified as a destination,
+# then uncomment these two lines and run: npx wrangler secret put NOTIFY_TO
+# [[send_email]]
+# name = "MAIL"

@@ -1,0 +1,12 @@
+{%- comment -%}
+  Guest notes (assets/storybook/notes.js): the config and the script, on the pages that show the notes. Sets
+  sb_notes_on for the caller. Production shows them only once _data/notes.yml says enabled: true.
+{%- endcomment -%}
+{%- assign sb_notes_on = site.data.notes.enabled -%}
+{%- if jekyll.environment != 'production' -%}{%- assign sb_notes_on = true -%}{%- endif -%}
+{%- if sb_notes_on and include.load -%}
+{%- if jekyll.environment == 'production' -%}{%- assign notes_api = site.data.notes.api -%}{%- assign notes_key = site.data.notes.turnstile_sitekey -%}
+{%- else -%}{%- assign notes_api = site.data.notes.dev_api -%}{%- assign notes_key = site.data.notes.dev_sitekey -%}{%- endif %}
+<script type="application/json" id="notes-config">{"api": {{ notes_api | jsonify }}, "sitekey": {{ notes_key | jsonify }}}</script>
+<script src="{{ '/assets/storybook/notes.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
+{%- endif -%}

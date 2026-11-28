@@ -1,7 +1,11 @@
+{%- include sb-notes.html -%}
 <nav class="ribbons" aria-label="Site">
   {%- assign here = page.url -%}
   <a class="rib" style="--c:#c84a35" href="{{ '/' | relative_url }}"{% if here == '/' %} aria-current="page"{% endif %}>Contents</a>
   <a class="rib" style="--c:#3f7cc4" href="{{ '/archives/' | relative_url }}"{% if here == '/archives/' %} aria-current="page"{% endif %}>Archive</a>
   <a class="rib" style="--c:#2f9c94" href="{{ '/tags/' | relative_url }}"{% if here contains '/tags/' %} aria-current="page"{% endif %}>Tags</a>
+  {%- if sb_notes_on %}
+  <a class="rib" style="--c:#b9506e" href="{{ '/notes/' | relative_url }}"{% if here == '/notes/' %} aria-current="page"{% endif %}>Notes</a>
+  {%- endif %}
   <a class="rib dark" style="--c:#f0bf45" href="{{ '/about/' | relative_url }}"{% if here == '/about/' %} aria-current="page"{% endif %}>About</a>
 </nav>

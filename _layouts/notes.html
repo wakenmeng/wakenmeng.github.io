@@ -1,0 +1,23 @@
+---
+layout: storybook
+body_class: leaf notes-page
+# Guest notes: the board and the form (assets/storybook/notes.js, against the Worker in worker/). The same board opens
+# as a dialog over the desk on the home page, from the cork board and the mailbox.
+---
+{%- include sb-notes.html load=true -%}
+<main id="main" class="desk">
+  <article class="page-sheet">
+    <header class="chapter-head">
+      <a class="back" href="{{ '/' | relative_url }}">‹ Contents</a>
+      <h1>{{ page.title }}</h1>
+    </header>
+    <p class="notes-intro">{{ page.intro }}</p>
+    <div id="notes-page">
+      {%- if sb_notes_on %}
+      <noscript><p class="gempty">The notes need JavaScript to load and to post.</p></noscript>
+      {%- else %}
+      <p class="gempty">The notice board opens soon.</p>
+      {%- endif %}
+    </div>
+  </article>
+</main>

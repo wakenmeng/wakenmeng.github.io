@@ -786,10 +786,13 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // the frame: drawing size and letterbox, the lens for its shape (the short side keeps it), the overview swung toward
     // the subject, the follow offset, and the lens's blur band
     function resize() {
-      const b = frameBox(), el = renderer.domElement;
+      // the window's size read once, and the canvas's CSS size set BEFORE its drawing buffer: a canvas without a CSS
+      // size lays out at its buffer size (CSS px x pixel ratio), and on a phone a page that wide widens the layout
+      // viewport itself (innerWidth 390 -> 585), so a second read of innerWidth would push the canvas off centre for good
+      const b = frameBox(), el = renderer.domElement, vw = innerWidth, vh = innerHeight;
+      Object.assign(el.style, { position: 'absolute', width: b.cw + 'px', height: b.ch + 'px', left: (vw - b.cw) / 2 + 'px', top: (vh - b.ch) / 2 + 'px' });
       renderer.setPixelRatio(b.pr);
       renderer.setSize(b.w, b.h, false);
-      Object.assign(el.style, { position: 'absolute', width: b.cw + 'px', height: b.ch + 'px', left: (innerWidth - b.cw) / 2 + 'px', top: (innerHeight - b.ch) / 2 + 'px' });
       const L = lensFor(b.w / b.h), shape = Math.abs(L.aspect - LENS.aspect) > 1e-3;
       LENS = L; camera.aspect = L.aspect; camera.fov = L.fovY; camera.updateProjectionMatrix();
       [FO[0], FO[1]] = followFor(L);
